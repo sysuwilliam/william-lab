@@ -13,30 +13,134 @@ sourceUrl: "https://github.com/sysuwilliam/ysyx-workbench/blob/master/init.sh"
 
 ![一生一芯工作区与仿真组件的关系示意图](/media/notes/ysyx-workspace.svg)
 
-`ysyx-workbench` 提供一生一芯实验的工作区入口。根目录包含 `init.sh`、Makefile 和说明文件，已有的 `npc` 目录包含 C++ 与 Verilog 示例。初始化脚本按组件名称选择对应的上游与分支。
+本文保留仓库原文的章节与示例。原文见 [GitHub](https://github.com/sysuwilliam/ysyx-workbench/blob/master/init.sh)。
 
-## 组件入口
+## "一生一芯"工程项目
 
-| 名称 | 主要用途 | 脚本涉及的环境变量 |
-| --- | --- | --- |
-| `nemu` | 模拟器与参考模型 | `NEMU_HOME` |
-| `abstract-machine` | 抽象机运行环境 | `AM_HOME` |
-| `nvboard` | 虚拟板卡展示 | `NVBOARD_HOME` |
-| `npc` | CPU 仿真工作区 | `NPC_HOME` |
-| `ysyxSoC` | SoC 框架 | 按项目文档确认 |
+这是"一生一芯"的工程项目. 通过运行
+```bash
+bash init.sh subproject-name
+```
+进行初始化, 具体请参考[实验讲义][lecture note].
 
-## 阅读初始化逻辑
+[lecture note]: https://ysyx.oscc.cc/docs/
 
-脚本按参数分派组件，记录上游分支，并区分纳入工作区跟踪与单独维护的目录。已有目录会影响初始化分支的执行。使用前应先读脚本对应分支，确认它会改动哪些文件和本地环境变量。
+## init.sh 原文
 
-## 关联 FPGA 环境
+以下脚本会修改工作区与 Git 记录，运行前请阅读其行为。
 
-仿真工作区与板卡工具链可以分别记录版本。FPGALAB 的环境笔记还整理了 Verilator、RISC-V 工具链和 DE10-Nano 的准备工作。上板之前，先在仿真侧确认目标组件和测试程序能够配合运行。
+```bash
+#!/bin/bash
 
-## 继续查阅
+# pick the rc file of the user's login shell
+case `basename "$SHELL"` in
+  zsh)  RCFILE=${ZDOTDIR:-$HOME}/.zshrc ;;
+  bash) RCFILE=~/.bashrc ;;
+  *)    RCFILE= ;;
+esac
 
-工作区 README 指向一生一芯实验讲义。具体实验步骤以对应版本的讲义和仓库脚本为准，组件分支可能随课程更新。
+# usage: addenv env_name path
+function addenv() {
+  if [ -z "$RCFILE" ]; then
+    echo "Unsupported shell $SHELL, please add the following environment variable manually:"
+    echo "  $1=`readlink -f $2`"
+    return
+  fi
+  touch $RCFILE
+  sed -i --follow-symlinks -e "/^export $1=.*/d" $RCFILE
+  echo "export $1=`readlink -f $2`" >> $RCFILE
+  echo "Environment variable $1 has been added into $RCFILE."
+  echo "Please run 'source $RCFILE' to let it take effect."
+}
 
-- [工作区 README](https://github.com/sysuwilliam/ysyx-workbench/blob/master/README.md)
-- [初始化脚本](https://github.com/sysuwilliam/ysyx-workbench/blob/master/init.sh)
-- [一生一芯实验讲义](https://ysyx.oscc.cc/docs/)
+# usage: init repo branch directory trace [env]
+# trace = true|false
+function init() {
+  if [ -d $3 ]; then
+    echo "$3 is already initialized, skipping..."
+    return
+  fi
+
+  while [ ! -d $3 ]; do
+    git clone --depth 1 -b $2 git@github.com:$1.git $3
+  done
+  if [ -f "$3/.gitignore" ]; then
+    ln -sf "../AGENTS.md" "$3/AGENTS.md"
+    #Add '\n' if the last character isn't '\n'
+    if [ -n "$(tail -c 1 "$3/.gitignore")" ]; then
+      printf '\n' >> "$3/.gitignore"
+    fi
+    echo '!AGENTS.md' >> "$3/.gitignore"
+  fi
+  log="$1 `cd $3 && git log --oneline --no-abbrev-commit -n1`"$'\n'
+
+  if [ $4 == "true" ] ; then
+    rm -rf $3/.git
+    git add -A $3
+    git commit -am "$1 $2 initialized"$'\n\n'"$log"
+  else
+    sed -i -e "/^\/$3/d" .gitignore
+    echo "/$3" >> .gitignore
+    git add -A .gitignore
+    git commit --no-verify --allow-empty -am "$1 $2 initialized without tracing"$'\n\n'"$log"
+  fi
+
+  if [ $5 ] ; then
+    addenv $5 $3
+  fi
+}
+
+case $1 in
+  nemu)
+    init NJU-ProjectN/nemu ics2024 nemu true NEMU_HOME
+    ;;
+  abstract-machine)
+    init NJU-ProjectN/abstract-machine ics2026 abstract-machine true AM_HOME
+    init NJU-ProjectN/fceux-am ics2021 fceux-am false
+    ;;
+  am-kernels)
+    init NJU-ProjectN/am-kernels ics2026 am-kernels false
+    ;;
+  nanos-lite)
+    init NJU-ProjectN/nanos-lite ics2021 nanos-lite true
+    ;;
+  navy-apps)
+    init NJU-ProjectN/navy-apps ics2024 navy-apps false NAVY_HOME
+    ;;
+  nvboard)
+    init NJU-ProjectN/nvboard master nvboard false NVBOARD_HOME
+    ;;
+  npc-chisel)
+    if [ -d npc/playground ]; then
+      echo "chisel repo is already initialized, skipping..."
+    else
+      rm -rf npc
+      init OSCPU/chisel-playground master npc true NPC_HOME
+    fi
+    ;;
+  npc)
+    addenv NPC_HOME npc
+    ;;
+  ysyxSoC)
+    init OSCPU/ysyxSoC 2607 ysyxSoC false
+    ;;
+  riscv-tests)
+    init NJU-ProjectN/riscv-tests-am master riscv-tests false
+    ;;
+  riscv-arch-test)
+    init NJU-ProjectN/riscv-arch-test-am main riscv-arch-test false
+    ;;
+  archbench)
+    init OSCPU/archbench main archbench false BENCH_HOME
+    ;;
+  rt-thread)
+    init NJU-ProjectN/rt-thread-am master rt-thread-am false
+    ;;
+  *)
+    echo "Invalid input..."
+    exit
+    ;;
+esac
+```
+
+[README 原文](https://github.com/sysuwilliam/ysyx-workbench/blob/master/README.md)
