@@ -5,10 +5,10 @@ date: 2026-12-01
 tags: ["agent", "learning"]
 repo: "https://github.com/sysuwilliam/agent-study"
 status: "learning"
-stack: ["Python"]
+stack: ["Markdown", "Agent skills", "Python"]
 ---
 
-仓库用于归档 Agent 技巧与实验。当前 README 未列出具体实验结果，可通过仓库查看后续内容。
+仓库归档 Agent 技能、来源记录与本地编写的长周期项目开发规范。规范笔记涵盖系统基线、变更计划、验收证据和历史记录的组织方式。
 
 ## 项目入口
 

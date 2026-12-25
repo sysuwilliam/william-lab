@@ -31,7 +31,7 @@ const withBase = (path: string) => `${base}${path.replace(/^\//, "")}`;
   <header class="page-title">
     <p class="eyebrow">/articles/series/{slug}</p>
     <h1>{title}</h1>
-    <p class="lead">{board} 相关开发报告，按实践顺序整理。</p>
+    <p class="lead">{board} 相关记录，按阅读顺序整理。</p>
     <div class="tag-row">
       <span class="tag">{sortedArticles.length} articles</span>
       {tags.map((tag) => <span class="tag">{tag}</span>)}
