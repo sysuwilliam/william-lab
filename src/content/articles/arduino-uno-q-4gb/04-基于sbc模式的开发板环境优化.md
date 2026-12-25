@@ -237,3 +237,16 @@ sudo systemctl status xrdp
 | Arduino UNO Q 用户手册 | [Arduino UNO Q User Manual](https://docs.arduino.cc/tutorials/uno-q/user-manual/) |
 | Arduino App Lab 文档 | [Arduino App Lab](https://docs.arduino.cc/software/app-lab/) |
 | 项目资料仓库 | [sysuwilliam/arduino-UNO-Q-4GB](https://github.com/sysuwilliam/arduino-UNO-Q-4GB.git) |
+<!-- engineering-notes -->
+
+## 工程理解与验证思路
+
+板载存储同时承载系统和应用时，缓存及镜像可能逐渐占用空间。本文的环境优化围绕存储分布、终端显示和桌面使用体验展开。观察变更前后的磁盘占用，可以判断调整是否达到预期。
+
+![工程关系示意](/media/notes/arduino-uno-q-4gb/04-30342de59fbae4ba8e73/overview.svg)
+
+迁移数据目录时应先确认目标存储已正确挂载，并保留原数据以便核对。完成后分别检查服务能否启动、文件是否可见以及空间是否变化，避免仅凭目录存在判断成功。
+
+![观察顺序示意](/media/notes/arduino-uno-q-4gb/04-30342de59fbae4ba8e73/review.svg)
+
+以上为根据正文整理的概念示意图。

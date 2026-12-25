@@ -294,3 +294,16 @@ UNO Q 出厂系统通常会在首次连接时检查更新。Arduino 官方说明
 
 此外，我在github上建了一个仓库用于存放相关资料和上手指南，里面的内容会更为详细，部分例程和我写的项目有附带注释和讲解，欢迎大家来看:
 [https://github.com/sysuwilliam/arduino-UNO-Q-4GB.git](https://github.com/sysuwilliam/arduino-UNO-Q-4GB.git)
+<!-- engineering-notes -->
+
+## 工程理解与验证思路
+
+这一阶段的重点是让 Ubuntu 上的 App Lab 与开发板建立可用的开发环境。主机端负责运行开发界面，板卡承担应用执行。把主机依赖、设备识别和应用启动分开验证，有助于缩小问题范围。
+
+![工程关系示意](/media/notes/arduino-uno-q-4gb/02-30322de4bdbfe794a875/overview.svg)
+
+首次运行时可以记录系统版本、App Lab 版本和设备识别结果。以后更换主机或升级软件时，逐项对照这些信息，比同时调整多个变量更容易定位差异。
+
+![观察顺序示意](/media/notes/arduino-uno-q-4gb/02-30322de4bdbfe794a875/review.svg)
+
+以上为根据正文整理的概念示意图。

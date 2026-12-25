@@ -877,3 +877,16 @@ python3 main.py
 | Arduino UNO Q 用户手册 | [Arduino UNO Q User Manual](https://docs.arduino.cc/tutorials/uno-q/user-manual/) |
 | Arduino App Lab 文档 | [Arduino App Lab](https://docs.arduino.cc/software/app-lab/) |
 | OpenCV 官方文档 | [OpenCV Documentation](https://docs.opencv.org/) |
+<!-- engineering-notes -->
+
+## 工程理解与验证思路
+
+矩形识别依赖连续的图像处理步骤。灰度与模糊帮助减少颜色和局部噪声的影响，边缘检测与形态学处理用于形成较连续的轮廓，随后才能对多边形进行筛选。
+
+![工程关系示意](/media/notes/arduino-uno-q-4gb/06-30362de59fbae4ba8e6f/overview.svg)
+
+四个顶点只能作为初步条件。画面中倾斜、遮挡和反光都可能改变轮廓，因此展示结果时保留原图与标注图的对应关系很重要。可以用相同画面逐步比较各阶段输出。
+
+![观察顺序示意](/media/notes/arduino-uno-q-4gb/06-30362de59fbae4ba8e6f/review.svg)
+
+以上为根据正文整理的概念示意图。

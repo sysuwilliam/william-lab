@@ -426,4 +426,16 @@ west flash --build-dir build\ra4m2_led_blinky --runner pyocd
 - 使用 `pyOCD + DAPLink` 并安装 `Renesas.RA_DFP` 后，可以成功完成烧录
 
 因此，综合来看，`RA4M2` 具备使用 `Zephyr` 进行后续应用开发的基础条件。
+<!-- engineering-notes -->
 
+## 工程理解与验证思路
+
+Zephyr 使用设备树描述硬件，应用通过统一的驱动接口访问外设。对于 LED 示例，节点定义、GPIO 配置与应用代码需要保持一致，才能让逻辑映射到实际硬件。
+
+![工程关系示意](/media/notes/ra4m2-sensor/04-30342de4bdbfe794a87a/overview.svg)
+
+阅读工程时可以先查看板级定义和应用配置，再观察主函数如何获取设备并检查就绪状态。这样能将板级差异与应用逻辑分开理解。
+
+![观察顺序示意](/media/notes/ra4m2-sensor/04-30342de4bdbfe794a87a/review.svg)
+
+以上为根据正文整理的概念示意图。

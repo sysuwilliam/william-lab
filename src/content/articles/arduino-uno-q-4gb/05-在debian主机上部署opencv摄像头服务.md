@@ -875,3 +875,16 @@ UNO Q SBC 模式
 | App Lab Linux 安装说明 | [Setup Arduino App Lab on Linux](https://docs.arduino.cc/software/app-lab/setup/linux/) |
 | UNO Q SSH 连接说明 | [Connect to UNO Q via Secure Shell](https://docs.arduino.cc/tutorials/uno-q/ssh/) |
 | OpenCV Python 文档 | [OpenCV-Python Tutorials](https://docs.opencv.org/4.x/d6/d00/tutorial_py_root.html) |
+<!-- engineering-notes -->
+
+## 工程理解与验证思路
+
+这条链路把摄像头采集、图像处理和页面展示分成三个环节。Debian 主机直接运行 OpenCV 时，可以分别观察设备输入、处理结果和 HTTP 返回内容。这样能更清楚地判断问题出现在哪一段。
+
+![工程关系示意](/media/notes/arduino-uno-q-4gb/05-30352de59ca864656269/overview.svg)
+
+图像服务的体验与帧率、处理耗时和网络传输有关。做对照时应尽量固定分辨率与输入来源，再比较处理前后的画面，避免把网络延迟误认为识别速度变化。
+
+![观察顺序示意](/media/notes/arduino-uno-q-4gb/05-30352de59ca864656269/review.svg)
+
+以上为根据正文整理的概念示意图。

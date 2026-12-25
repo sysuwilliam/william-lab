@@ -174,4 +174,16 @@ LED 工程已经独立完成，能够在 Zephyr RTOS 下正确驱动 RA4M2-SENSO
 
 - [1] Zephyr Project Documentation - Introduction: https://docs.zephyrproject.org/latest/introduction/index.html
 - [2] Zephyr Project Documentation - Getting Started Guide: https://docs.zephyrproject.org/latest/develop/getting_started/index.html
+<!-- engineering-notes -->
 
+## 工程理解与验证思路
+
+两个工程分别展示周期性 GPIO 输出和 UART 数据输出。它们共享 Zephyr 的工程组织方式，但外设配置和运行结果不同。对照阅读有助于理解设备树、配置文件与应用入口的分工。
+
+![工程关系示意](/media/notes/ra4m2-sensor/05-30352d7a6570687972/overview.svg)
+
+LED 示例适合直接观察周期变化，UART 示例则需要查看串口输出。比较两者时，可以关注设备就绪检查、定时方式和输出数据的组织方法。
+
+![观察顺序示意](/media/notes/ra4m2-sensor/05-30352d7a6570687972/review.svg)
+
+以上为根据正文整理的概念示意图。

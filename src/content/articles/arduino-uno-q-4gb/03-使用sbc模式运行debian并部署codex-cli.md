@@ -348,3 +348,16 @@ Codex 读取 App Lab 项目
 | Arduino UNO Q 用户手册 | [Arduino UNO Q User Manual](https://docs.arduino.cc/tutorials/uno-q/user-manual/) |
 | Arduino App Lab 文档 | [Arduino App Lab](https://docs.arduino.cc/software/app-lab/) |
 | Codex CLI 仓库 | [openai/codex](https://github.com/openai/codex) |
+<!-- engineering-notes -->
+
+## 工程理解与验证思路
+
+SBC 模式提供了直接观察板载 Linux 环境的入口。与通过图形界面管理应用相比，直接在主机侧工作更容易看清目录结构、运行环境和程序之间的关系。
+
+![工程关系示意](/media/notes/arduino-uno-q-4gb/03-30332de4bdbfe794a873/overview.svg)
+
+整理实验记录时，应区分应用源码、运行时生成文件与系统依赖。先确认工作目录和剩余空间，再进行单项验证，可以减少环境变化对后续复现的影响。
+
+![观察顺序示意](/media/notes/arduino-uno-q-4gb/03-30332de4bdbfe794a873/review.svg)
+
+以上为根据正文整理的概念示意图。
