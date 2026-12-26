@@ -4,23 +4,71 @@ interface TocItem {
   slug: string;
   text: string;
 }
-
 interface Props {
   items: TocItem[];
 }
-
 const { items } = Astro.props;
 ---
 
 {items.length > 0 && (
-  <nav class="toc-card" aria-label="Article table of contents">
-    <p class="eyebrow">contents</p>
-    <ol>
-      {items.map((item) => (
-        <li class={`depth-${item.depth}`}>
-          <a href={`#${item.slug}`}>{item.text}</a>
-        </li>
-      ))}
-    </ol>
+  <nav class="toc-card" aria-label="Article table of contents" data-article-toc>
+    <details class="toc-disclosure" open>
+      <summary><span class="eyebrow">contents</span><span class="toc-count">{items.length}</span></summary>
+      <ol>
+        {items.map((item) => (
+          <li class={`depth-${item.depth}`}>
+            <a href={`#${item.slug}`}>{item.text}</a>
+          </li>
+        ))}
+      </ol>
+    </details>
   </nav>
 )}
+
+<script>
+  const toc = document.querySelector<HTMLElement>("[data-article-toc]");
+  if (toc) {
+    const disclosure = toc.querySelector<HTMLDetailsElement>("details")!;
+    const mobile = window.matchMedia("(max-width: 820px)");
+    const syncDisclosure = () => { disclosure.open = !mobile.matches; };
+    syncDisclosure();
+    mobile.addEventListener("change", syncDisclosure);
+    const links = [...toc.querySelectorAll<HTMLAnchorElement>("a")];
+    const headings = links.map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1))));
+    let frame = 0;
+    let active = -1;
+    let positions: number[] = [];
+    let dirty = true;
+    const update = () => {
+      frame = 0;
+      if (dirty) {
+        positions = headings.map((heading) => heading ? heading.getBoundingClientRect().top + window.scrollY : Infinity);
+        dirty = false;
+      }
+      let low = 0;
+      let high = positions.length;
+      const threshold = window.scrollY + 140;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (positions[middle] <= threshold) low = middle + 1;
+        else high = middle;
+      }
+      const current = low - 1;
+      if (current === active) return;
+      active = current;
+      links.forEach((link, i) => {
+        if (i === current) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      });
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const invalidate = () => { dirty = true; schedule(); };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", invalidate);
+    window.addEventListener("load", invalidate, { once: true });
+    const article = document.querySelector(".article-main");
+    if (article && "ResizeObserver" in window) new ResizeObserver(invalidate).observe(article);
+    document.fonts?.ready.then(invalidate);
+    schedule();
+  }
+</script>

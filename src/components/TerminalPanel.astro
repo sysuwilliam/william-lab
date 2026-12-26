@@ -2,25 +2,119 @@
 interface Props {
   title?: string;
 }
-
 const { title = "session.log" } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const wave = Array.from({ length: 181 }, (_, i) => {
+  const x = i * 2;
+  const envelope = 0.24 + 0.76 * Math.exp(-Math.pow((i - 92) / 43, 2));
+  const y = 39 + envelope * (13 * Math.sin(i * 0.22) + 7 * Math.sin(i * 0.47));
+  return (i === 0 ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1);
+}).join(" ");
 ---
 
-<aside class="terminal" aria-label="Profile status terminal">
+<aside class="terminal lab-terminal" aria-label="William Lab interactive profile" data-lab-terminal data-base={base}>
   <div class="terminal-bar">
-    <span class="dot"></span>
-    <span class="dot"></span>
-    <span class="dot"></span>
-    <span>{title}</span>
+    <span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="terminal-title">{title}</span>
+    <span class="terminal-ready"><i aria-hidden="true"></i> ready</span>
   </div>
-  <pre class="terminal-body"><span class="scan-line" aria-hidden="true"></span><span class="prompt">$</span> who am i
-邓嘉杰
-
-<span class="prompt">$</span> cat focus.txt
-embedded systems
-software tools
-technical writing
-
-<span class="prompt">$</span> uptime
-learning in public, shipping notes<span class="cursor" aria-hidden="true"></span></pre>
+  <div class="signal-display" aria-hidden="true">
+    <div class="signal-label"><span>SIGNAL / 01</span><span>PROFILE</span></div>
+    <svg viewBox="0 0 360 78" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="signal-fade" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0%" stop-color="#57c7ff" stop-opacity=".3"></stop>
+          <stop offset="50%" stop-color="#9be564" stop-opacity="1"></stop>
+          <stop offset="100%" stop-color="#57c7ff" stop-opacity=".55"></stop>
+        </linearGradient>
+      </defs>
+      <path d="M0 39 H360" class="signal-axis"></path>
+      <path d={wave} class="signal-wave" fill="none" stroke="url(#signal-fade)" stroke-width="1.7" vector-effect="non-scaling-stroke"></path>
+    </svg>
+    <span class="signal-sweep"></span>
+  </div>
+  <div class="terminal-console">
+    <div class="terminal-intro">
+      <div><span class="prompt">❯</span> profile</div>
+      <div class="terminal-output">邓嘉杰 <span class="terminal-divider">/</span> William</div>
+      <div class="terminal-output terminal-focus">embedded systems · robotics · writing</div>
+    </div>
+    <div class="terminal-history" data-terminal-history role="log" aria-live="polite"></div>
+    <form class="terminal-form" data-terminal-form>
+      <label class="prompt" for="terminal-command">❯</label>
+      <input id="terminal-command" name="command" placeholder="输入 help 查看入口" autocomplete="off" spellcheck="false" aria-label="输入终端导航命令" />
+      <button type="submit" aria-label="运行导航命令">↵</button>
+    </form>
+    <div class="terminal-shortcuts" aria-label="快捷命令">
+      {["articles", "projects", "help"].map((command) => (
+        <button type="button" data-command={command}>{command}</button>
+      ))}
+    </div>
+  </div>
 </aside>
+
+<script>
+  const terminal = document.querySelector<HTMLElement>("[data-lab-terminal]");
+  if (terminal) {
+    const form = terminal.querySelector<HTMLFormElement>("[data-terminal-form]")!;
+    const input = form.querySelector<HTMLInputElement>("input")!;
+    const history = terminal.querySelector<HTMLElement>("[data-terminal-history]")!;
+    const base = terminal.dataset.base || "/";
+    const routes: Record<string, string> = {
+      articles: "文章与开发板专栏",
+      projects: "项目记录",
+      resources: "资源索引",
+      about: "关于 William Lab"
+    };
+    const commands: string[] = [];
+    let position = 0;
+    const run = (raw: string) => {
+      const command = raw.trim().toLowerCase();
+      if (!command) return;
+      commands.push(command);
+      position = commands.length;
+      if (command === "clear") {
+        history.replaceChildren();
+        return;
+      }
+      const entry = document.createElement("div");
+      entry.className = "terminal-entry";
+      const line = document.createElement("div");
+      line.className = "terminal-command-line";
+      line.textContent = "❯ " + command;
+      entry.append(line);
+      const output = document.createElement("div");
+      output.className = "terminal-output";
+      if (Object.hasOwn(routes, command)) {
+        const link = document.createElement("a");
+        link.href = base + command + "/";
+        link.textContent = routes[command] + " →";
+        output.append(link);
+      } else if (command === "help") {
+        output.textContent = "可用入口 articles · projects · resources · about · clear";
+      } else {
+        output.textContent = "未识别的命令。输入 help 查看可用入口。";
+      }
+      entry.append(output);
+      history.append(entry);
+      while (history.children.length > 4) history.firstElementChild?.remove();
+    };
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      run(input.value);
+      input.value = "";
+    });
+    terminal.querySelectorAll<HTMLButtonElement>("[data-command]").forEach((button) => {
+      button.addEventListener("click", () => {
+        run(button.dataset.command || "");
+        input.value = "";
+      });
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      position = Math.max(0, Math.min(commands.length, position + (event.key === "ArrowUp" ? -1 : 1)));
+      input.value = commands[position] || "";
+    });
+  }
+</script>

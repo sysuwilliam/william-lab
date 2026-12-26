@@ -78,14 +78,19 @@ const resourceUrl = (url: string) => url.startsWith("/") ? withBase(url) : url;
         一个面向机器人开发、视觉部署、嵌入式和工程复盘的公开笔记。
         这里展示我正在做的项目、可复现的文章记录，以及能继续追踪的资源入口。
         <br />
-        邮箱：dengjj28@mail2.sysu.edu.cn
+        邮箱：<a class="hero-contact" href="mailto:dengjj28@mail2.sysu.edu.cn">dengjj28@mail2.sysu.edu.cn</a>
         <br />
-        GitHub：github.com/sysuwilliam
+        GitHub：<a class="hero-contact" href="https://github.com/sysuwilliam">github.com/sysuwilliam</a>
       </p>
       <div class="hero-actions reveal" style="--delay: 210ms">
         <a class="button primary" href={withBase("articles/")}>latest notes</a>
         <a class="button" href={withBase("projects/")}>view projects</a>
         <a class="button" href="https://github.com/sysuwilliam">github</a>
+      </div>
+      <div class="hero-stats reveal" style="--delay: 240ms" aria-label="站点内容统计">
+        <div class="hero-stat"><strong>{allArticles.length}</strong><span>文章</span></div>
+        <div class="hero-stat"><strong>{seriesList.length}</strong><span>专栏</span></div>
+        <div class="hero-stat"><strong>{allProjects.filter((project) => !isPrivateProject(project)).length}</strong><span>项目</span></div>
       </div>
       <div class="hero-metrics reveal" style="--delay: 250ms">
         <VisitCounter />

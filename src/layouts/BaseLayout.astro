@@ -1,9 +1,12 @@
 ---
 import Header from "@components/Header.astro";
 import Footer from "@components/Footer.astro";
+import SearchDialog from "@components/SearchDialog.astro";
+import ScrollTop from "@components/ScrollTop.astro";
 import ReadingProgress from "@components/ReadingProgress.astro";
 import { absoluteUrl, siteConfig, withSiteBase } from "../site.config";
 import "@styles/global.css";
+import "@styles/polish.css";
 
 interface Props {
   title?: string;
@@ -57,11 +60,14 @@ const goatCounterUrl = hasGoatCounter ? `https://${siteConfig.goatCounterCode}.g
   </head>
   <body data-goatcounter-enabled={hasGoatCounter ? "true" : "false"}>
     {showReadingProgress && <ReadingProgress />}
+    <a class="skip-link" href="#main-content">跳至正文</a>
     <Header />
-    <main class="site-shell main">
+    <SearchDialog />
+    <main id="main-content" class="site-shell main">
       <slot />
     </main>
     <Footer />
+    <ScrollTop />
     <script is:inline>
       (() => {
         const supportsFinePointer = window.matchMedia("(pointer: fine)").matches;
@@ -170,6 +176,19 @@ const goatCounterUrl = hasGoatCounter ? `https://${siteConfig.goatCounterCode}.g
           return String(numeric);
         };
 
+        const whenVisible = (element, callback) => {
+          if (!("IntersectionObserver" in window)) {
+            callback();
+            return;
+          }
+          const observer = new IntersectionObserver((entries) => {
+            if (!entries.some((entry) => entry.isIntersecting)) return;
+            observer.disconnect();
+            callback();
+          }, { rootMargin: "160px" });
+          observer.observe(element);
+        };
+
         const fetchCounter = (code, path) => {
           const endpoint = `https://${code}.goatcounter.com/counter/${encodeURIComponent(path)}.json`;
           return fetch(endpoint, { cache: "no-store" })
@@ -188,15 +207,17 @@ const goatCounterUrl = hasGoatCounter ? `https://${siteConfig.goatCounterCode}.g
 
           if (!value || !enabled || !code) return;
 
-          fetchCounter(code, path)
-            .then((count) => {
-              value.textContent = formatCount(count);
-              counter.setAttribute("data-counter-loaded", "true");
-            })
-            .catch((error) => {
-              value.textContent = String(error).includes("403") ? "stats private" : "stats pending";
-              counter.setAttribute("data-counter-loaded", "false");
-            });
+          whenVisible(counter, () => {
+            fetchCounter(code, path)
+              .then((count) => {
+                value.textContent = formatCount(count);
+                counter.setAttribute("data-counter-loaded", "true");
+              })
+              .catch((error) => {
+                value.textContent = String(error).includes("403") ? "stats private" : "stats pending";
+                counter.setAttribute("data-counter-loaded", "false");
+              });
+          });
         });
 
         const sendGoatEvent = (payload, retries = 20) => {
@@ -226,15 +247,17 @@ const goatCounterUrl = hasGoatCounter ? `https://${siteConfig.goatCounterCode}.g
 
           if (window.localStorage.getItem(storageKey) === "true") setLiked();
 
-          fetchCounter(code, path)
-            .then((count) => {
-              value.textContent = formatCount(count);
-              counter.setAttribute("data-counter-loaded", "true");
-            })
-            .catch(() => {
-              value.textContent = "pending";
-              counter.setAttribute("data-counter-loaded", "false");
-            });
+          whenVisible(counter, () => {
+            fetchCounter(code, path)
+              .then((count) => {
+                if (counter.getAttribute("data-liked") !== "true") value.textContent = formatCount(count);
+                counter.setAttribute("data-counter-loaded", "true");
+              })
+              .catch(() => {
+                if (counter.getAttribute("data-liked") !== "true") value.textContent = "pending";
+                counter.setAttribute("data-counter-loaded", "false");
+              });
+          });
 
           if (!interactive) return;
 

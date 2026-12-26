@@ -6,35 +6,29 @@ const navItems = [
   { href: "/resources/", label: "resources" },
   { href: "/about/", label: "about" }
 ];
-
-const currentPath = Astro.url.pathname;
-const withBase = (href: string) => {
-  const base = import.meta.env.BASE_URL;
-  const normalizedBase = base.endsWith("/") ? base : `${base}/`;
-  return href === "/" ? normalizedBase : `${normalizedBase}${href.replace(/^\//, "")}`;
-};
-
-const isActive = (href: string) => {
-  const base = import.meta.env.BASE_URL;
-  const normalizedBase = base.endsWith("/") ? base : `${base}/`;
-  const target = withBase(href);
-  if (href === "/") return currentPath === normalizedBase;
-  return currentPath.startsWith(target);
-};
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const withBase = (href: string) => href === "/" ? base : base + href.replace(/^\//, "");
+const isActive = (href: string) => href === "/"
+  ? Astro.url.pathname === base || Astro.url.pathname === base.slice(0, -1)
+  : Astro.url.pathname.startsWith(withBase(href));
 ---
 
 <header class="site-header">
   <div class="site-shell nav">
-    <a class="brand" href={withBase("/")}>
-      <span class="brand-mark">$_</span>
+    <a class="brand" href={base} aria-label="William Lab home">
+      <span class="brand-mark" aria-hidden="true">$_</span>
       <span>William Lab</span>
     </a>
     <nav class="nav-links" aria-label="Main navigation">
       {navItems.map((item) => (
-        <a href={withBase(item.href)} aria-current={isActive(item.href) ? "page" : undefined}>
-          {item.label}
-        </a>
+        <a href={withBase(item.href)} aria-current={isActive(item.href) ? "page" : undefined}>{item.label}</a>
       ))}
     </nav>
+    <button class="search-trigger" type="button" data-open-search aria-label="搜索站内内容">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m15.5 15.5 5 5"></path>
+      </svg>
+      <span class="search-label">搜索</span><kbd>⌘ / Ctrl K</kbd>
+    </button>
   </div>
 </header>

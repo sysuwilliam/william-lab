@@ -1,0 +1,26 @@
+<button class="scroll-top" type="button" aria-label="返回页面顶部" data-scroll-top hidden>
+  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <path d="m6 14 6-6 6 6"></path>
+  </svg>
+</button>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>("[data-scroll-top]");
+  if (button) {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const range = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = range > 0 ? Math.min(1, Math.max(0, window.scrollY / range)) : 0;
+      button.hidden = window.scrollY < 600;
+      button.style.setProperty("--scroll-progress", (progress * 360) + "deg");
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    button.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
+    schedule();
+  }
+</script>

@@ -1,0 +1,152 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<dialog class="search-dialog" aria-labelledby="search-title" data-search-dialog data-index={base + "search-index.json"}>
+  <div class="search-panel">
+    <div class="search-heading">
+      <div>
+        <p class="eyebrow">site index</p>
+        <h2 id="search-title">搜索 William Lab</h2>
+      </div>
+      <button class="search-close" type="button" data-close-search aria-label="关闭搜索">Esc</button>
+    </div>
+    <div class="search-field">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m15.5 15.5 5 5"></path>
+      </svg>
+      <input type="search" placeholder="搜索文章、项目和资源…" autocomplete="off" aria-label="搜索文章、项目和资源"
+        role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="search-results" />
+    </div>
+    <p class="search-status" data-search-status role="status"></p>
+    <div class="search-results-wrap">
+      <div id="search-results" class="search-results" role="listbox" aria-label="搜索结果"></div>
+    </div>
+    <div class="search-hints" aria-hidden="true"><span>↑ ↓ 选择</span><span>↵ 打开</span><span>Esc 关闭</span></div>
+  </div>
+</dialog>
+
+<script>
+  interface SearchItem {
+    title: string;
+    description: string;
+    tags: string[];
+    section: string;
+    href: string;
+    date: number;
+  }
+  const dialog = document.querySelector<HTMLDialogElement>("[data-search-dialog]");
+  if (dialog) {
+    const input = dialog.querySelector<HTMLInputElement>("input")!;
+    const results = dialog.querySelector<HTMLElement>("#search-results")!;
+    const status = dialog.querySelector<HTMLElement>("[data-search-status]")!;
+    let items: SearchItem[] | undefined;
+    let loading: Promise<void> | undefined;
+    let selected = -1;
+    let opener: HTMLElement | null = null;
+    const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().trim();
+    const select = (index: number) => {
+      const options = [...results.querySelectorAll<HTMLElement>("[role=option]")];
+      selected = options.length ? Math.max(0, Math.min(index, options.length - 1)) : -1;
+      options.forEach((option, i) => option.setAttribute("aria-selected", String(i === selected)));
+      if (selected >= 0) {
+        input.setAttribute("aria-activedescendant", options[selected].id);
+        options[selected].scrollIntoView({ block: "nearest" });
+      } else input.removeAttribute("aria-activedescendant");
+    };
+    const render = () => {
+      if (!items) return;
+      const query = normalize(input.value);
+      const terms = query.split(/\s+/).filter(Boolean);
+      const matches = items.map((item) => {
+        const title = normalize(item.title);
+        const tags = normalize(item.tags.join(" "));
+        const description = normalize(item.description);
+        const haystack = title + " " + tags + " " + description + " " + normalize(item.section);
+        const score = terms.every((term) => haystack.includes(term))
+          ? terms.reduce((sum, term) => sum + (title.includes(term) ? 5 : tags.includes(term) ? 3 : 1), 0)
+          : -1;
+        return { item, score };
+      }).filter(({ score }) => score >= 0)
+        .sort((a, b) => b.score - a.score || b.item.date - a.item.date);
+      const visible = matches.slice(0, 12);
+      results.replaceChildren();
+      selected = -1;
+      input.removeAttribute("aria-activedescendant");
+      status.textContent = query ? (matches.length ? "找到 " + matches.length + " 条结果" : "没有找到结果，试试其他关键词。") : "最近更新";
+      visible.forEach(({ item }, i) => {
+        const link = document.createElement("a");
+        link.href = item.href;
+        link.id = "search-option-" + i;
+        link.className = "search-result";
+        link.setAttribute("role", "option");
+        link.setAttribute("aria-selected", "false");
+        const kind = document.createElement("span");
+        kind.className = "search-result-kind";
+        kind.textContent = item.section;
+        const title = document.createElement("strong");
+        title.textContent = item.title;
+        const description = document.createElement("span");
+        description.className = "search-result-description";
+        description.textContent = item.description;
+        link.append(kind, title, description);
+        results.append(link);
+      });
+    };
+    const load = () => {
+      if (items) { render(); return; }
+      if (loading) return;
+      status.textContent = "正在加载索引…";
+      loading = fetch(dialog.dataset.index || "search-index.json")
+        .then((response) => {
+          if (!response.ok) throw new Error("Index unavailable");
+          return response.json() as Promise<SearchItem[]>;
+        })
+        .then((data) => { items = data; render(); })
+        .catch(() => { status.textContent = "索引加载失败，请关闭后重试。"; })
+        .finally(() => { loading = undefined; });
+    };
+    const open = (element?: HTMLElement) => {
+      if (dialog.open) return;
+      opener = element || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      input.value = "";
+      results.replaceChildren();
+      selected = -1;
+      input.removeAttribute("aria-activedescendant");
+      dialog.showModal();
+      input.focus();
+      load();
+    };
+    document.querySelectorAll<HTMLElement>("[data-open-search]").forEach((button) => {
+      button.addEventListener("click", () => open(button));
+    });
+    dialog.querySelector("[data-close-search]")?.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", () => opener?.focus());
+    input.addEventListener("input", render);
+    document.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (dialog.open) input.focus();
+        else open();
+        return;
+      }
+      if (!dialog.open && event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target as HTMLElement;
+        if (!target.closest("input, textarea, select, [contenteditable=true]")) {
+          event.preventDefault();
+          open();
+        }
+      }
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        select(selected < 0 ? 0 : selected + (event.key === "ArrowDown" ? 1 : -1));
+      } else if (event.key === "Enter") {
+        const link = results.querySelector<HTMLAnchorElement>("[aria-selected=true]") || results.querySelector<HTMLAnchorElement>("a");
+        if (link) { event.preventDefault(); link.click(); }
+      }
+    });
+  }
+</script>

@@ -1,0 +1,80 @@
+---
+interface Props {
+  series: { slug: string; title: string }[];
+  total: number;
+}
+const { series, total } = Astro.props;
+---
+
+<div class="article-browser" data-article-browser hidden>
+  <div class="browser-controls">
+    <label>
+      <span>关键词</span>
+      <input type="search" data-article-query placeholder="搜索标题、描述或标签" />
+    </label>
+    <label>
+      <span>专栏</span>
+      <select data-article-series-filter>
+        <option value="">全部专栏</option>
+        {series.map((item) => <option value={item.slug}>{item.title}</option>)}
+        <option value="__none__">独立文章</option>
+      </select>
+    </label>
+    <label>
+      <span>排序</span>
+      <select data-article-sort>
+        <option value="date">最新优先</option>
+        <option value="title">标题排序</option>
+      </select>
+    </label>
+    <button type="button" data-article-reset>重置</button>
+  </div>
+  <p class="browser-status" data-article-status role="status">显示 {total} 篇文章</p>
+  <p class="browser-empty" data-article-empty hidden>没有匹配的文章，请调整关键词或专栏。</p>
+</div>
+
+<script>
+  const browser = document.querySelector<HTMLElement>("[data-article-browser]");
+  const list = document.querySelector<HTMLElement>("[data-article-list]");
+  if (browser && list) {
+    const query = browser.querySelector<HTMLInputElement>("[data-article-query]")!;
+    const series = browser.querySelector<HTMLSelectElement>("[data-article-series-filter]")!;
+    const sort = browser.querySelector<HTMLSelectElement>("[data-article-sort]")!;
+    const status = browser.querySelector<HTMLElement>("[data-article-status]")!;
+    const empty = browser.querySelector<HTMLElement>("[data-article-empty]")!;
+    const rows = [...list.querySelectorAll<HTMLElement>("[data-article-row]")];
+    const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().trim();
+    let lastSort = "date";
+    const update = () => {
+      const terms = normalize(query.value).split(/\s+/).filter(Boolean);
+      let count = 0;
+      for (const row of rows) {
+        const text = normalize(row.dataset.articleText || "");
+        const matches = (!series.value || row.dataset.articleSeries === series.value)
+          && terms.every((term) => text.includes(term));
+        row.hidden = !matches;
+        if (matches) count++;
+      }
+      if (sort.value !== lastSort) {
+        const ordered = sort.value === "title"
+          ? [...rows].sort((a, b) => (a.dataset.articleTitle || "").localeCompare(b.dataset.articleTitle || "", "zh-CN"))
+          : rows;
+        list.append(...ordered);
+        lastSort = sort.value;
+      }
+      status.textContent = "显示 " + count + " / " + rows.length + " 篇文章";
+      empty.hidden = count !== 0;
+    };
+    query.addEventListener("input", update);
+    series.addEventListener("change", update);
+    sort.addEventListener("change", update);
+    browser.querySelector("[data-article-reset]")?.addEventListener("click", () => {
+      query.value = "";
+      series.value = "";
+      sort.value = "date";
+      update();
+      query.focus();
+    });
+    browser.hidden = false;
+  }
+</script>
