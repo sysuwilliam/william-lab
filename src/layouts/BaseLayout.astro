@@ -190,13 +190,15 @@ const goatCounterUrl = hasGoatCounter ? `https://${siteConfig.goatCounterCode}.g
         };
 
         const fetchCounter = (code, path) => {
-          const endpoint = `https://${code}.goatcounter.com/counter/${encodeURIComponent(path)}.json`;
+          const normalizedPath = path.startsWith("/") ? new URL(path, window.location.origin).pathname : path;
+          const endpoint = `https://${code}.goatcounter.com/counter/${encodeURIComponent(normalizedPath)}.json`;
           return fetch(endpoint, { cache: "no-store" })
             .then((response) => {
+              if (response.status === 404) return null;
               if (!response.ok) throw new Error(`counter ${response.status}`);
               return response.json();
             })
-            .then((data) => data.count || "0");
+            .then((data) => data?.count || "0");
         };
 
         document.querySelectorAll("[data-visit-counter]").forEach((counter) => {

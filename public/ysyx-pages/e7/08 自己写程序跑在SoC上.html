@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="从 main.c 到 HIT GOOD TRAP：AM 程序、三行 Makefile、gen.sh、minirv-ysyxsoc 与完整运行命令。">
+<title>自己写程序跑在 SoC 上</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
+.stage-flow { display: flex; align-items: stretch; gap: 0; margin-top: 20px; flex-wrap: wrap; }
+.stage { flex: 1 1 0; min-width: 150px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 14px 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.stage:hover { transform: translateY(-1px); }
+.stage.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+.stage .tag { margin-bottom: 4px; }
+.stage h3 { margin: 0 0 4px; font-size: 1rem; }
+.stage p { margin: 0; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+.flow-arrow { display: flex; align-items: center; justify-content: center; padding: 0 6px; color: var(--muted); font-family: var(--mono); font-size: .64rem; white-space: nowrap; }
+.stage-desc { margin-top: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; }
+.trace-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.trace-tabs button, .tl-controls button { font-family: var(--mono); font-size: .78rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.trace-tabs button:hover, .tl-controls button:hover { border-color: var(--accent); color: var(--accent); }
+.trace-tabs button.active { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.tl-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+.tl-controls .ctl-label { font-family: var(--mono); font-size: .74rem; color: var(--muted); margin-right: 4px; }
+.timeline-wrap { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table.tl { border-collapse: collapse; min-width: 980px; font-family: var(--mono); font-size: .7rem; }
+table.tl th, table.tl td { border: 1px solid var(--line); padding: 5px 7px; text-align: center; white-space: nowrap; }
+table.tl th { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); }
+table.tl th.sig, table.tl td.sig { text-align: left; font-family: var(--mono); min-width: 160px; max-width: 220px; color: var(--ink); background: var(--panel); position: sticky; left: 0; z-index: 1; }
+table.tl tr.group td { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); text-align: left; }
+table.tl td.hi { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+table.tl td.lo { color: var(--muted); }
+table.tl td.na { color: var(--line); }
+table.tl td.data { background: var(--warm-soft); color: var(--warm); }
+table.tl td.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.tl th.cur { background: var(--accent); color: var(--panel); }
+#tl-desc { margin-top: 14px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; box-shadow: var(--shadow); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.tl-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.tl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); }
+.tl-legend .hi { background: var(--accent-soft); border-color: var(--accent); }
+.tl-legend .data { background: var(--warm-soft); border-color: var(--warm); }
+.tl-legend .na { background: var(--panel); }
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.rule-grid .card p { margin-bottom: 6px; }
+.rule-grid .card .mini { font-family: var(--mono); font-size: .74rem; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; margin-top: 8px; }
+@media (max-width: 820px) {
+  .stage-flow { gap: 10px; }
+  .flow-arrow { display: none; }
+  .stage { min-width: 100%; }
+  .rule-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · 自定义程序上 SoC</p>
+    <h1>写自己的程序<br><span class="thin">从 main.c 到 HIT GOOD TRAP</span></h1>
+    <p class="lead">不需要改 loader，也不需要手拼镜像。写一个 <code>main.c</code> 和三行 Makefile，<code>make ARCH=minirv-ysyxsoc run</code> 就会完成<strong>编译、拼 loader、注入 mainargs、启动 SoC、搬运到 PSRAM、跳入口、跑程序</strong>。</p>
+    <ul class="facts">
+      <li><span class="val">3 lines</span><span class="lab">Makefile</span></li>
+      <li><span class="val">1 command</span><span class="lab">make ... run</span></li>
+      <li><span class="val">0x8000_0000</span><span class="lab">程序入口</span></li>
+      <li><span class="val">155.7M</span><span class="lab">hello 周期数</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#flow">01 总流程</a>
+    <a href="#program">02 写程序</a>
+    <a href="#make">03 写 Makefile</a>
+    <a href="#build">04 构建链</a>
+    <a href="#run">05 运行</a>
+    <a href="#output">06 看输出</a>
+    <a href="#tests">07 单测与坑</a>
+    <a href="#cheat">08 命令速查</a>
+  </nav>
+
+  <section class="section" id="flow">
+    <p class="kicker">01 / 总流程</p>
+    <h2>五步，全部由 make 串起来</h2>
+    <p class="section-intro">你只负责第 1 步；后面四步是 AM 的 Makefile、gen.sh、insert-arg 和 SoC 仿真器自动完成的。</p>
+
+    <div class="stage-flow">
+      <div class="stage">
+        <p class="tag">Step 1</p>
+        <h3>main.c + Makefile</h3>
+        <p>写程序；Makefile 只写 NAME、SRCS、include。</p>
+      </div>
+      <div class="flow-arrow">make</div>
+      <div class="stage">
+        <p class="tag blue">Step 2</p>
+        <h3>ELF</h3>
+        <p>minirv-gcc 编译、链接到 0x8000_0000。</p>
+      </div>
+      <div class="flow-arrow">gen.sh</div>
+      <div class="stage">
+        <p class="tag warm">Step 3</p>
+        <h3>bin</h3>
+        <p>loader + 你的 ELF；ELF 放在偏移 0x5A200。</p>
+      </div>
+      <div class="flow-arrow">VSimTop</div>
+      <div class="stage">
+        <p class="tag">Step 4</p>
+        <h3>SoC</h3>
+        <p>16 MiB Flash；复位 PC = 0x3000_0000。</p>
+      </div>
+      <div class="flow-arrow">loader</div>
+      <div class="stage">
+        <p class="tag">Step 5</p>
+        <h3>运行</h3>
+        <p>loader 搬 ELF 到 PSRAM，跳 0x8000_0000；UART/HIT。</p>
+      </div>
+    </div>
+
+    <div class="stage-desc">
+      <strong>你写的程序永远从 0x8000_0000 开始执行。</strong> 它不在 Flash 里运行；Flash 里只有 loader。loader 把 ELF 的段复制到 PSRAM，然后跳到 ELF 的入口。
+    </div>
+  </section>
+
+  <section class="section" id="program">
+    <p class="kicker">02 / 写程序</p>
+    <h2>一个最小的 AM 程序</h2>
+    <p class="section-intro">程序是裸机的，没有操作系统；AM 提供 <code>putch/putstr/printf/malloc</code> 等运行时。入口签名固定为 <code>int main(const char *args)</code>，<code>args</code> 就是 <code>mainargs</code>。</p>
+
+    <pre><code>#include &lt;am.h&gt;
+#include &lt;klib-macros.h&gt;
+
+int main(const char *args) {
+  putstr(&quot;myprog: &quot;);
+  putstr(args);
+  putch(&#x27;\n&#x27;);
+  return 0;
+}</code></pre>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">main 的返回值</p>
+        <h3>return 0 才会 HIT</h3>
+        <p>AM 的 <code>_trm_init</code> 调用 <code>main</code>，拿到返回值后执行 <code>halt(ret)</code>；<code>halt</code> 发 ebreak。SoC 顶层看到 ebreak 且 <code>a0 == 0</code>，打印 HIT GOOD TRAP。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">输出</p>
+        <h3>putch 走 UART</h3>
+        <p><code>putch</code> 轮询 UART LSR 的 THRE 位，再写 THR。SoC 的 16550 LSR 在 <code>0x10000005</code>，<code>trm.c</code> 已按平台修好；自编程序能直接打印。</p>
+      </div>
+    </div>
+
+    <div class="note">
+      <strong>也能用 printf。</strong> <code>#include &lt;klib.h&gt;</code> 后直接 <code>printf("myprog: %s\n", args)</code>。它最终也走 <code>putch</code>，只是会拉进更多 klib 代码；先用 <code>putstr/putch</code> 确认链路最省事。
+    </div>
+  </section>
+
+  <section class="section" id="make">
+    <p class="kicker">03 / 写 Makefile</p>
+    <h2>三行就够</h2>
+    <p class="section-intro">AM 的 Makefile 已经包含编译、链接、链接脚本、klib、image 和 run；你的 Makefile 只需要告诉它工程名和源文件。</p>
+
+    <pre><code>NAME = myprog
+SRCS = main.c
+include $(AM_HOME)/Makefile</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>变量</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>NAME</code></td><td>产物名：<code>build/myprog-minirv-ysyxsoc.elf/.bin</code></td></tr>
+          <tr><td><code>SRCS</code></td><td>源文件列表；多个文件用空格分开，如 <code>main.c util.c</code></td></tr>
+          <tr><td><code>INC_PATH</code></td><td>可选；私有头文件目录，如 <code>INC_PATH += $(shell pwd)/include</code></td></tr>
+          <tr><td><code>include $(AM_HOME)/Makefile</code></td><td>拉入 AM 的通用规则；没有它，make 不知道 image/run 怎么做</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="section-intro">不想从零写，可以直接复制 hello：</p>
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/kernels
+cp -r hello myprog
+cd myprog
+# 改 Makefile 的 NAME/SRCS，改 hello.c，然后：
+make ARCH=minirv-ysyxsoc run mainargs=&quot;...&quot;</code></pre>
+  </section>
+
+  <section class="section" id="build">
+    <p class="kicker">04 / 构建链</p>
+    <h2>ELF 怎么变成可启动的 bin</h2>
+    <p class="section-intro"><code>ARCH=minirv-ysyxsoc</code> 会加载 <code>scripts/minirv-ysyxsoc.mk</code>：它复用 npc 的编译规则，但把 <code>image</code> 换成“先 link，再用 gen.sh 拼 loader”。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 280" role="img" aria-label="镜像布局：loader 在偏移 0，ELF 在偏移 0x5A200；run 目标还会用 insert-arg 注入 mainargs">
+          <rect x="50" y="95" width="520" height="70" rx="8" class="d-box hw"></rect>
+          <text x="70" y="125" class="d-title">loader</text>
+          <text x="70" y="147" class="d-small">0x00000 .. 0x5A1FF（369152 字节）</text>
+
+          <rect x="570" y="95" width="490" height="70" rx="8" class="d-box sim"></rect>
+          <text x="590" y="125" class="d-title">你的 ELF</text>
+          <text x="590" y="147" class="d-small">0x5A200 开始；.text / .rodata / .data</text>
+
+          <text x="50" y="65" class="d-small">not to scale</text>
+          <text x="50" y="205" class="d-small">gen.sh：cp loader 镜像；dd if=myprog.elf seek=369152</text>
+          <text x="50" y="229" class="d-small">run：再 insert-arg 把 mainargs 写进 ELF 的 .rodata</text>
+          <text x="50" y="253" class="d-small">loader 读 ELF header，把 LOAD 段复制到 PSRAM 0x8000_0000。</text>
+        </svg>
+      </div>
+      <figcaption>bin 的前 369152 字节是固定 loader；你的 ELF 从 0x5A200 开始。run 目标会在跑之前额外注入 mainargs。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>目标</th><th>产物</th><th>mainargs</th><th>是否运行</th></tr></thead>
+        <tbody>
+          <tr><td><code>make ARCH=minirv-ysyxsoc image</code></td><td><code>build/myprog-minirv-ysyxsoc.bin</code></td><td>占位字符串</td><td>不运行</td></tr>
+          <tr><td><code>make ARCH=minirv-ysyxsoc run</code></td><td>同上</td><td>已注入</td><td>构建后跑 run_color.sh（彩色输出）</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>为什么 ELF 要放在 0x5A200？</strong> 这是 loader 和镜像之间的硬约定。gen.sh 只替换这个偏移之后的内容，前面的 loader 原样复用；不要自己用 objcopy 生成裸 bin 再塞进去。
+    </div>
+  </section>
+
+  <section class="section" id="run">
+    <p class="kicker">05 / 运行</p>
+    <h2>先构建 SoC，再一条命令跑程序</h2>
+    <p class="section-intro">SoC 仿真器只需要构建一次；之后每次改程序只跑 <code>make ... run</code>。</p>
+
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/npc/minirv
+make -C soc
+
+cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/kernels/myprog
+make ARCH=minirv-ysyxsoc run mainargs=&quot;hello from myprog&quot;</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>命令</th><th>做什么</th></tr></thead>
+        <tbody>
+          <tr><td><code>make -C soc</code></td><td>构建 <code>npc/minirv/soc/obj_dir/VSimTop</code>，只做一次</td></tr>
+          <tr><td><code>make ARCH=minirv-ysyxsoc run mainargs="..."</code></td><td>编译、gen.sh、insert-arg、启动 VSimTop，一条龙</td></tr>
+          <tr><td><code>make ARCH=minirv-ysyxsoc image</code></td><td>只生成 loader+ELF 的 bin，不运行、不注入 mainargs</td></tr>
+          <tr><td><code>./soc/run_color.sh &lt;bin&gt; +MAX_CYCLES=...</code></td><td>手动跑一个现成 bin；UART 绿色，仿真信息青色</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="section-intro">如果只想生成镜像再手动跑：</p>
+    <pre><code>make ARCH=minirv-ysyxsoc image
+
+cd /home/user/YSYX/ysyx-workbench/npc/minirv
+./soc/run_color.sh \
+  /home/user/YSYX/ysyx-workbench/AM/am-kernels/kernels/myprog/build/myprog-minirv-ysyxsoc.bin \
+  +MAX_CYCLES=300000000</code></pre>
+  </section>
+
+  <section class="section" id="output">
+    <p class="kicker">06 / 看输出</p>
+    <h2>三行就够判断成功</h2>
+    <p class="section-intro">成功的标志不是“跑完”，而是 UART 打出你的字符串，并且最后出现 HIT GOOD TRAP。</p>
+
+    <div class="pre">
+        [out] loading to memory region [0x80000000, ...)
+        [out] myprog: hello from myprog
+        [out] HIT GOOD TRAP
+        [sim] [SoC] halted by ebreak/trap at ... cycles
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>输出</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td><code>loading to memory region ...</code></td><td>loader 正在把 ELF 段复制到 PSRAM</td></tr>
+          <tr><td><code>myprog: ...</code></td><td>你的程序通过 UART 打印</td></tr>
+          <tr><td><code>HIT GOOD TRAP</code></td><td>main 返回 0，ebreak 正常退休</td></tr>
+          <tr><td><code>halted by ebreak/trap</code></td><td><code>npc_halt</code> 让测试台退出，不用等 MAX_CYCLES</td></tr>
+          <tr><td><code>TRAP pc=...</code></td><td>非法指令或异常；用 DEBUG=1 看 PC</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="tests">
+    <p class="kicker">07 / 单测与坑</p>
+    <h2>跑现成测试也要同一套 Makefile</h2>
+    <p class="section-intro">cpu-tests/riscv-tests 的顶层 Makefile 是批量框架；单跑一个测试，自己写一个三行 Makefile 最直接。</p>
+
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/tests/cpu-tests
+
+cat &gt; /tmp/Makefile.dummy &lt;&lt;EOF
+NAME = dummy
+SRCS = tests/dummy.c
+include $(AM_HOME)/Makefile
+EOF
+
+make -f /tmp/Makefile.dummy ARCH=minirv-ysyxsoc run</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>症状</th><th>最可能的原因</th><th>先查什么</th></tr></thead>
+        <tbody>
+          <tr><td>没有 UART 输出</td><td>putch 读错 UART 状态地址</td><td>反汇编 putch；应是 <code>lbu 5</code> + bit 5</td></tr>
+          <tr><td>mainargs 是占位字符串</td><td>只跑了 image，没跑 run</td><td>用 <code>make ... run mainargs=...</code></td></tr>
+          <tr><td>程序一直跑不到 HIT</td><td>main 没返回，或卡在死循环</td><td>加打印；或用 DEBUG=1 看 PC</td></tr>
+          <tr><td>TRAP pc=...</td><td>用了 CPU 不支持的指令</td><td>看 PC 附近的指令；换实现方式</td></tr>
+          <tr><td>找不到 AM_HOME</td><td>bash 没 export</td><td><code>export AM_HOME=.../AM/abstract-machine</code></td></tr>
+          <tr><td>loader 不打印 loading</td><td>ELF 没写进 0x5A200</td><td>确认用的是 <code>gen.sh</code>，不是裸 objcopy</td></tr>
+          <tr><td>整套测试太慢</td><td>每条指令都走串行 Flash/PSRAM</td><td>先跑单个；用 npc_halt 提前停</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="cheat">
+    <p class="kicker">08 / 命令速查</p>
+    <h2>复制这一段就能开始</h2>
+
+    <pre><code># 1. 构建 SoC（只做一次）
+cd /home/user/YSYX/ysyx-workbench/npc/minirv
+make -C soc
+
+# 2. 新建程序
+cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/kernels
+mkdir myprog && cd myprog
+
+# 3. 写 main.c 和 Makefile 后
+make ARCH=minirv-ysyxsoc run mainargs="hello from myprog"</code></pre>
+
+    <div class="note">
+      <strong>最短路径。</strong> 复制 hello 目录，改 <code>NAME/SRCS</code> 和源文件；然后 <code>make ARCH=minirv-ysyxsoc run mainargs="..."</code>。编译、拼 loader、注入参数、启动、搬 PSRAM、跳入口、打印 HIT，全部自动完成。
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>参考：<code>AM/abstract-machine/scripts/minirv-ysyxsoc.mk</code>、<code>AM/abstract-machine/Makefile</code>、<code>ysyxSoC/ready-to-run/minirv/gen.sh</code>、<code>AM/abstract-machine/am/src/riscv/npc/trm.c</code>。</p>
+    <p>周期数是当前 SoC 仿真的结果，不是真实硬件时间；loader 搬 ELF、串行 Flash/PSRAM 是主要开销。</p>
+  </footer>
+</main>
+</body>
+</html>

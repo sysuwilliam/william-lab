@@ -71,7 +71,7 @@ SBC 模式的意义在于：Codex CLI 和 Arduino App Lab 都运行在 UNO Q 自
 1. 连接拓展坞、显示屏、键盘、鼠标和摄像头，进入 UNO Q 的 Debian 桌面系统。
 2. 使用 `df -h` 检查系统根目录和用户目录的剩余空间。
 3. 安装 Python 虚拟环境依赖，为 Codex 的运行环境做准备。
-4. 在 `/home/arduino/` 下创建 `codex_project`，并创建、激活虚拟环境。
+4. 在 `/home/user/` 下创建 `codex_project`，并创建、激活虚拟环境。
 5. 使用一键安装脚本安装 Bun 和 Codex CLI。
 6. 配置 Codex 的 API 认证文件，并成功启动 Codex CLI。
 7. 与 Codex 进行首次对话，确认 CLI 可正常使用。
@@ -93,7 +93,7 @@ df -h
 
 ![使用 df -h 查看磁盘空间](/media/articles/arduino-uno-q-4gb/03-sbc-debian-codex-cli/5C5CCF2F-08F8BD1A.B8F4186A00000000-8c06da01c432.png)
 
-根据结果，根目录 `/` 剩余空间约 `1.8G`，用户目录 `/home/arduino` 剩余空间约 `17G`。因此后续项目和虚拟环境都放在用户目录下，这样不会过多占用根分区。
+根据结果，根目录 `/` 剩余空间约 `1.8G`，用户目录 `/home/user` 剩余空间约 `17G`。因此后续项目和虚拟环境都放在用户目录下，这样不会过多占用根分区。
 
 ---
 
@@ -120,7 +120,7 @@ sudo apt install python3-venv python3.13-venv -y
 输入命令：
 
 ```bash
-cd /home/arduino/
+cd /home/user/
 mkdir -p codex_project
 cd codex_project
 python3 -m venv codex_env
@@ -141,7 +141,7 @@ source codex_env/bin/activate
 
 从目录属性可以看到，`codex_project` 占用空间不大，说明 Codex CLI 和基础配置对 UNO Q 的存储压力比较小。这里比较关键，因为 UNO Q 虽然可以运行完整 Debian 系统，但根分区空间并不算特别宽裕。如果安装的是一个很重的本地 AI 模型或完整 IDE，很容易占用大量存储空间，也会给内存和处理器带来明显压力。
 
-Codex 安装后占用空间小，主要原因是它在板端安装的不是大模型本体，而是一个命令行客户端。也就是说，本地保存的主要是 `codex` 命令、Bun 运行时、少量依赖包，以及 `/home/arduino/.codex/` 下的配置文件和认证文件；真正占空间和算力的大模型参数并不会下载到 UNO Q 上。实际使用时，Codex CLI 负责读取本地项目文件、接收我的输入、把请求发送到 API，再把模型返回的修改建议或文件操作应用到本地项目。
+Codex 安装后占用空间小，主要原因是它在板端安装的不是大模型本体，而是一个命令行客户端。也就是说，本地保存的主要是 `codex` 命令、Bun 运行时、少量依赖包，以及 `/home/user/.codex/` 下的配置文件和认证文件；真正占空间和算力的大模型参数并不会下载到 UNO Q 上。实际使用时，Codex CLI 负责读取本地项目文件、接收我的输入、把请求发送到 API，再把模型返回的修改建议或文件操作应用到本地项目。
 
 因此，UNO Q 本地承担的是“开发终端”的工作，而不是“大模型服务器”的工作。它需要运行 Debian 桌面、App Lab、终端、文件系统和网络请求，但不需要在板端保存几十 GB 的模型权重，也不需要用本地 CPU/GPU 完成大模型推理。对于 4GB 内存、板载存储有限的单板计算机来说，这种“轻量 CLI + 云端模型”的方式更适合板载部署。
 
@@ -167,8 +167,8 @@ Codex 安装后占用空间小，主要原因是它在板端安装的不是大�
 检测 Debian GNU/Linux 环境
 安装 Bun 运行时
 通过 Bun 安装 @openai/codex
-创建 /home/arduino/.codex/config.toml
-创建 /home/arduino/.codex/auth.json
+创建 /home/user/.codex/config.toml
+创建 /home/user/.codex/auth.json
 写入 API 认证信息
 ```
 
@@ -187,8 +187,8 @@ Codex 配置完成
 生成的配置文件主要包括：
 
 ```text
-/home/arduino/.codex/config.toml
-/home/arduino/.codex/auth.json
+/home/user/.codex/config.toml
+/home/user/.codex/auth.json
 ```
 
 大家在安装codex时输入含有自己api token的命令即可。
@@ -282,7 +282,7 @@ python/led_text.txt
 修改内容为：
 
 ```diff
--sysuwilliam
+-作者
 +Arduino UNO Q
 ```
 
@@ -314,7 +314,7 @@ Codex 读取 App Lab 项目
 |------|------|
 | Debian 桌面系统 | 可正常进入和操作 |
 | 外设连接 | 可通过拓展坞连接显示屏、键鼠和摄像头 |
-| 存储检查 | `/home/arduino` 空间充足，适合放项目 |
+| 存储检查 | `/home/user` 空间充足，适合放项目 |
 | Python 环境 | 可安装 venv 并创建虚拟环境 |
 | Codex CLI | 可在板端安装、配置和运行 |
 | Codex 对话 | 可正常完成交互 |

@@ -139,7 +139,7 @@ OpenCV 是一个非常成熟的计算机视觉库。它不仅能读取摄像头�
 这次使用的项目目录是：
 
 ```text
-/home/arduino/ArduinoApps/debian-opencv
+/home/user/ArduinoApps/debian-opencv
 ```
 
 核心文件非常精简：
@@ -218,7 +218,7 @@ v4l2-ctl --device=/dev/video0 --list-formats-ext
 我是在ubuntu主机上完成的项目代码编写。项目文件准备好后，需把压缩包传到开发板端，并解压到 `ArduinoApps` 目录下。部署时的终端操作如下：
 
 ```bash
-cd /home/arduino/ArduinoApps
+cd /home/user/ArduinoApps
 unzip debian-opencv.zip
 ls -l
 ```
@@ -240,7 +240,7 @@ ls -l
 进入项目目录后，我先给启动脚本增加执行权限，然后直接启动：
 
 ```bash
-cd /home/arduino/ArduinoApps/debian-opencv
+cd /home/user/ArduinoApps/debian-opencv
 chmod +x run_host.sh
 ./run_host.sh
 ```
@@ -270,7 +270,7 @@ camera opened
 服务启动后，我用浏览器打开开发板 IP 对应的 `8080` 端口：
 
 ```text
-http://10.233.80.145:8080
+http://192.0.2.1:8080
 ```
 
 打开后的界面如下：
@@ -783,7 +783,7 @@ port `8080`.
 ## Run
 
 ```bash
-cd "/home/arduino/ArduinoApps/debian-opencv"
+cd "/home/user/ArduinoApps/debian-opencv"
 ./run_host.sh
 ```
 
@@ -796,7 +796,7 @@ http://<board-ip>:8080
 Example:
 
 ```text
-http://10.233.80.145:8080
+http://192.0.2.1:8080
 ```
 
 ## Endpoints
@@ -834,14 +834,14 @@ return frame, result
 ## Background Run
 
 ```bash
-cd "/home/arduino/ArduinoApps/debian-opencv"
+cd "/home/user/ArduinoApps/debian-opencv"
 nohup ./run_host.sh > opencv.log 2>&1 &
 ```
 
 Stop:
 
 ```bash
-pkill -f "/home/arduino/ArduinoApps/debian-opencv/main.py"
+pkill -f "/home/user/ArduinoApps/debian-opencv/main.py"
 ```
 ````
 

@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="在 ysyxSoC 上运行 hello、dummy 与测试：Flash 模型、gen.sh、minirv-ysyxsoc 与运行命令。">
+<title>在 SoC 上运行程序</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
+.stage-flow { display: flex; align-items: stretch; gap: 0; margin-top: 20px; flex-wrap: wrap; }
+.stage { flex: 1 1 0; min-width: 150px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 14px 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.stage:hover { transform: translateY(-1px); }
+.stage.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+.stage .tag { margin-bottom: 4px; }
+.stage h3 { margin: 0 0 4px; font-size: 1rem; }
+.stage p { margin: 0; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+.flow-arrow { display: flex; align-items: center; justify-content: center; padding: 0 6px; color: var(--muted); font-family: var(--mono); font-size: .64rem; white-space: nowrap; }
+.stage-desc { margin-top: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; }
+.trace-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.trace-tabs button, .tl-controls button { font-family: var(--mono); font-size: .78rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.trace-tabs button:hover, .tl-controls button:hover { border-color: var(--accent); color: var(--accent); }
+.trace-tabs button.active { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.tl-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+.tl-controls .ctl-label { font-family: var(--mono); font-size: .74rem; color: var(--muted); margin-right: 4px; }
+.timeline-wrap { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table.tl { border-collapse: collapse; min-width: 980px; font-family: var(--mono); font-size: .7rem; }
+table.tl th, table.tl td { border: 1px solid var(--line); padding: 5px 7px; text-align: center; white-space: nowrap; }
+table.tl th { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); }
+table.tl th.sig, table.tl td.sig { text-align: left; font-family: var(--mono); min-width: 160px; max-width: 220px; color: var(--ink); background: var(--panel); position: sticky; left: 0; z-index: 1; }
+table.tl tr.group td { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); text-align: left; }
+table.tl td.hi { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+table.tl td.lo { color: var(--muted); }
+table.tl td.na { color: var(--line); }
+table.tl td.data { background: var(--warm-soft); color: var(--warm); }
+table.tl td.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.tl th.cur { background: var(--accent); color: var(--panel); }
+#tl-desc { margin-top: 14px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; box-shadow: var(--shadow); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.tl-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.tl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); }
+.tl-legend .hi { background: var(--accent-soft); border-color: var(--accent); }
+.tl-legend .data { background: var(--warm-soft); border-color: var(--warm); }
+.tl-legend .na { background: var(--panel); }
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.rule-grid .card p { margin-bottom: 6px; }
+.rule-grid .card .mini { font-family: var(--mono); font-size: .74rem; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; margin-top: 8px; }
+@media (max-width: 820px) {
+  .stage-flow { gap: 10px; }
+  .flow-arrow { display: none; }
+  .stage { min-width: 100%; }
+  .rule-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · 在 SoC 上运行程序</p>
+    <h1>从 Flash 到 hello<br><span class="thin">loader、gen.sh 与 minirv-ysyxsoc</span></h1>
+    <p class="lead">CPU 复位后从 Flash 取第一条指令，执行 loader；loader 把真正的程序从 Flash 搬到 PSRAM，再跳到入口。这一页把 <strong>16 MiB Flash 模型、镜像布局、gen.sh、minirv-ysyxsoc.mk</strong> 和 hello/dummy/测试的运行结果串起来。</p>
+    <ul class="facts">
+      <li><span class="val">16 MiB</span><span class="lab">Flash 数组</span></li>
+      <li><span class="val">0x5A200</span><span class="lab">ELF 在镜像中的偏移</span></li>
+      <li><span class="val">0x8000_0000</span><span class="lab">PSRAM 入口</span></li>
+      <li><span class="val">155.7M</span><span class="lab">hello 周期数</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#chain">01 启动链</a>
+    <a href="#flash">02 Flash 模型</a>
+    <a href="#image">03 镜像与 gen.sh</a>
+    <a href="#mk">04 minirv-ysyxsoc</a>
+    <a href="#hello">05 hello</a>
+    <a href="#dummy">06 dummy</a>
+    <a href="#tests">07 测试套件</a>
+    <a href="#pitfalls">08 命令与坑</a>
+  </nav>
+
+  <section class="section" id="chain">
+    <p class="kicker">01 / 启动链</p>
+    <h2>Flash 里的 loader，把程序搬进 PSRAM</h2>
+    <p class="section-intro">上电时 PSRAM 是空的，Flash 里才有内容。所以 CPU 复位到 <code>0x3000_0000</code>，先执行 Flash 中的 loader；loader 读取镜像里的 ELF，把各个段复制到 PSRAM <code>0x8000_0000</code>，再跳到 ELF 的入口。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 340" role="img" aria-label="启动链：CPU 从 Flash 取 loader，loader 把 ELF 搬到 PSRAM，再跳到 hello，hello 通过 UART 输出">
+          <rect x="20" y="110" width="150" height="100" rx="12" class="d-box am"></rect>
+          <text x="38" y="140" class="d-title">CPU</text>
+          <text x="38" y="164" class="d-small">reset PC</text>
+          <text x="38" y="184" class="d-small">0x3000_0000</text>
+
+          <rect x="220" y="80" width="210" height="160" rx="12" class="d-box hw"></rect>
+          <text x="240" y="110" class="d-title">Loader</text>
+          <text x="240" y="134" class="d-small">在 Flash 中执行</text>
+          <text x="240" y="158" class="d-small">读 ELF @ 0x5A200</text>
+          <text x="240" y="182" class="d-small">复制 PT_LOAD 段</text>
+          <text x="240" y="206" class="d-small">打印 loading ...</text>
+
+          <rect x="480" y="80" width="210" height="160" rx="12" class="d-box sim"></rect>
+          <text x="500" y="110" class="d-title">PSRAM</text>
+          <text x="500" y="134" class="d-small">0x8000_0000</text>
+          <text x="500" y="158" class="d-small">程序、栈、堆</text>
+          <text x="500" y="182" class="d-small">可读可写</text>
+
+          <rect x="740" y="110" width="150" height="100" rx="12" class="d-box"></rect>
+          <text x="758" y="140" class="d-title">hello</text>
+          <text x="758" y="164" class="d-small">main / putch</text>
+          <text x="758" y="184" class="d-small">entry 0x8000_0000</text>
+
+          <rect x="940" y="110" width="150" height="100" rx="12" class="d-box old"></rect>
+          <text x="958" y="140" class="d-title">UART</text>
+          <text x="958" y="164" class="d-small">0x1000_0000</text>
+          <text x="958" y="184" class="d-small">uart0_tx</text>
+
+          <line x1="170" y1="160" x2="220" y2="160" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="176" y="150" class="d-small">fetch</text>
+          <line x1="430" y1="160" x2="480" y2="160" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="436" y="150" class="d-small">copy</text>
+          <line x1="690" y1="160" x2="740" y2="160" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="696" y="150" class="d-small">jump</text>
+          <line x1="890" y1="160" x2="940" y2="160" class="d-arrow-gray" marker-end="url(#arrow-gray)"></line>
+          <text x="900" y="150" class="d-small">putch</text>
+
+          <text x="20" y="290" class="d-small">Flash 只读；loader 不能把自己写进 Flash，只能把程序搬到 PSRAM。</text>
+          <text x="20" y="314" class="d-small">这段 loader 是镜像自带的，我们不实现，只复用它。</text>
+        </svg>
+      </div>
+      <figcaption>CPU 先跑 Flash 里的 loader；loader 搬 ELF 到 PSRAM；跳入口后才是 hello。终端里的 loading to memory region 就是 loader 打的。</figcaption>
+    </figure>
+
+    <div class="pre">
+[out] loading to memory region [0x80000000, 0x8004896c)
+[out] Hello, AbstractMachine!
+[out] mainargs = 'Hello, One Student Chip!'.
+[out] HIT GOOD TRAP
+[sim] [SoC] halted by ebreak/trap at 155917880 cycles
+    </div>
+  </section>
+
+  <section class="section" id="flash">
+    <p class="kicker">02 / Flash 模型</p>
+    <h2>16 MiB 数组 + 四字节 flash_read</h2>
+    <p class="section-intro">仿真环境要提供一块 Flash：定义一个 16 MiB 的数组，把 <code>.bin</code> 读进去；Flash 模型每次读 4 字节时调用 <code>flash_read(addr, data)</code>，按小端拼出 32 位。</p>
+
+    <pre><code>static constexpr size_t FLASH_SIZE = 16 * 1024 * 1024;
+static std::vector&lt;uint8_t&gt; g_flash(FLASH_SIZE, 0);
+static size_t g_flash_used = 0;
+
+extern &quot;C&quot; void flash_read(int32_t addr, int32_t *data) {
+    uint32_t a = static_cast&lt;uint32_t&gt;(addr);
+    uint32_t v = 0;
+    for (int i = 0; i &lt; 4; i++) {
+        size_t idx = static_cast&lt;size_t&gt;(a) + static_cast&lt;size_t&gt;(i);
+        if (idx &lt; g_flash.size())
+            v |= static_cast&lt;uint32_t&gt;(g_flash[idx]) &lt;&lt; (8 * i);
+    }
+    *data = static_cast&lt;int32_t&gt;(v);
+}
+
+int main(int argc, char **argv) {
+    g_flash.assign(FLASH_SIZE, 0);
+    std::ifstream f(image, std::ios::binary);
+    f.read(reinterpret_cast&lt;char *&gt;(g_flash.data()),
+           static_cast&lt;std::streamsize&gt;(FLASH_SIZE));
+    g_flash_used = static_cast&lt;size_t&gt;(f.gcount());
+    ...
+}</code></pre>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">为什么是 16 MiB</p>
+        <h3>Flash 模型的大小</h3>
+        <p>SoC 的 Flash XIP 窗口是 0x3000_0000 起；16 MiB 数组覆盖常见镜像，偏移直接用 <code>addr</code>。读越界补 0。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">为什么是 4 字节</p>
+        <h3>Flash 模型一次给一个字</h3>
+        <p><code>flash.v</code> 的 SPI 状态机把 32 位数据移出；DPI 只负责按地址返回 4 字节，字节序要和 SPI 端的拼接对上。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="image">
+    <p class="kicker">03 / 镜像与 gen.sh</p>
+    <h2>loader 和 ELF 拼在同一个 .bin 里</h2>
+    <p class="section-intro">提供的 <code>hello-minirv-ysyxsoc.bin</code> 不是普通程序，而是“loader + hello ELF”的启动包。loader 在偏移 0，ELF 在偏移 <code>369152</code>（<code>0x5A200</code>）。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 260" role="img" aria-label="镜像布局：偏移 0 开始是 loader，偏移 0x5A200 开始是 ELF；gen.sh 把新 ELF 写到 0x5A200">
+          <rect x="60" y="90" width="520" height="70" rx="8" class="d-box hw"></rect>
+          <text x="80" y="120" class="d-title">loader</text>
+          <text x="80" y="142" class="d-small">0x00000 .. 0x5A1FF（369152 字节）</text>
+          <rect x="580" y="90" width="480" height="70" rx="8" class="d-box sim"></rect>
+          <text x="600" y="120" class="d-title">ELF（hello 或你自己的程序）</text>
+          <text x="600" y="142" class="d-small">0x5A200 开始</text>
+          <text x="60" y="70" class="d-small">not to scale</text>
+          <text x="60" y="200" class="d-small">gen.sh：cp 提供的 hello-minirv-ysyxsoc.bin out.bin；dd if=program.elf seek=369152</text>
+          <text x="60" y="224" class="d-small">loader 读 0x5A200 的 ELF header，把 LOAD 段复制到 PSRAM。</text>
+        </svg>
+      </div>
+      <figcaption>loader 的偏移和 ELF 的偏移是硬约定；gen.sh 只替换 0x5A200 之后的内容，前面的 loader 原样复用。</figcaption>
+    </figure>
+
+    <pre><code>HELLO_BIN=hello-minirv-ysyxsoc.bin
+OUT_BIN=$2
+OFFSET=369152
+
+cp $HELLO_BIN $OUT_BIN
+dd of=$OUT_BIN if=$1 bs=1 seek=$OFFSET</code></pre>
+
+    <div class="note">
+      <strong>gen.sh 的输入是 ELF，不是 bin。</strong> 它把 <code>$(IMAGE).elf</code> 写到偏移 369152；loader 自己解析 ELF 的 program header，所以不要把 objcopy 后的裸 bin 塞进去。
+    </div>
+  </section>
+
+  <section class="section" id="mk">
+    <p class="kicker">04 / minirv-ysyxsoc</p>
+    <h2>一个 mk 文件接上 SoC 构建</h2>
+    <p class="section-intro">在 <code>abstract-machine/scripts/</code> 创建 <code>minirv-ysyxsoc.mk</code>：复用 <code>minirv-npc.mk</code> 的编译规则，只把 <code>image</code> 换成先用 gen.sh 拼接；再加一个 <code>run</code> 用 SoC 的 VSimTop 跑。</p>
+
+    <pre><code>include $(AM_HOME)/scripts/minirv-npc.mk
+
+image: image-dep
+	cd $(AM_HOME)/../../ysyxSoC/ready-to-run/minirv &amp;&amp; bash gen.sh $(IMAGE).elf $(IMAGE).bin
+
+run: insert-arg
+	$(AM_HOME)/../../npc/minirv/soc/run_color.sh $(IMAGE).bin +MAX_CYCLES=500000000</code></pre>
+
+    <div class="grid3">
+      <div class="card">
+        <p class="tag">1</p>
+        <h3>创建 mk</h3>
+        <p>路径 <code>AM/abstract-machine/scripts/minirv-ysyxsoc.mk</code>。image 和 run 会覆盖 npc.mk 里的同名目标，出现 overriding recipe 警告是正常的。</p>
+      </div>
+      <div class="card">
+        <p class="tag">2</p>
+        <h3>复制 klib</h3>
+        <p><code>cp klib-minirv-npc.a klib-minirv-ysyxsoc.a</code> 并 touch；否则链接时找不到 <code>klib-minirv-ysyxsoc.a</code>。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">3</p>
+        <h3>修 UART 地址</h3>
+        <p>自编程序如果打印，会卡在 <code>putch</code>：npc 用 0x10000004，SoC 的 16550 LSR 在 0x10000005。</p>
+      </div>
+    </div>
+
+    <h3>自编程序打印要改 trm.c</h3>
+    <p class="section-intro">SoC 的 UART 是真正的 16550：LSR 在 <code>0x10000005</code>，THRE 是 bit 5。AM 的 <code>riscv/npc/trm.c</code> 原来按 standalone 模型读 <code>0x10000004</code> 的 bit 0，在 SoC 上永远等不到。加一个平台条件：</p>
+
+    <pre><code>void putch(char ch) {
+#if defined(__PLATFORM_YSYXSOC)
+  volatile unsigned char *status = (volatile unsigned char *)0x10000005ul;
+  volatile char *data = (volatile char *)0x10000000ul;
+  while ((*status &amp; 0x20) == 0) {
+  }
+  *data = ch;
+#else
+  volatile unsigned int *status = (volatile unsigned int *)0x10000004ul;
+  volatile char *data = (volatile char *)0x10000000ul;
+  while ((*status &amp; 1) == 0) {
+  }
+  *data = ch;
+#endif
+}</code></pre>
+
+    <div class="note">
+      <strong>宏名只有一个尾下划线。</strong> AM 的 CFLAGS 生成 <code>-D__PLATFORM_YSYXSOC</code>，不是 <code>__PLATFORM_YSYXSOC__</code>。条件写错就会走 else 分支，自编 hello 会静默卡在 <code>putch</code>。
+    </div>
+  </section>
+
+  <section class="section" id="hello">
+    <p class="kicker">05 / hello</p>
+    <h2>先跑提供的 hello，再跑自己编的</h2>
+    <p class="section-intro">提供的 hello 已经带好 UART 驱动；自己编的 hello 需要上面的 <code>trm.c</code> 修正和 <code>mainargs</code> 注入。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>程序</th><th>镜像</th><th>结果</th><th>周期</th></tr></thead>
+        <tbody>
+          <tr><td>提供的 hello</td><td><code>ysyxSoC/ready-to-run/minirv/hello-minirv-ysyxsoc.bin</code></td><td>Hello + mainargs + HIT</td><td>155,917,880</td></tr>
+          <tr><td>自己编的 hello</td><td><code>AM/am-kernels/kernels/hello/build/hello-minirv-ysyxsoc.bin</code></td><td>Hello + mainargs + HIT</td><td>155,716,420</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="section-intro">运行提供的 hello：</p>
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/npc/minirv
+./soc/run_color.sh ../../ysyxSoC/ready-to-run/minirv/hello-minirv-ysyxsoc.bin +MAX_CYCLES=300000000</code></pre>
+
+    <p class="section-intro">编译并运行自己的 hello：</p>
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/kernels/hello
+make ARCH=minirv-ysyxsoc run mainargs="Hello, One Student Chip!"</code></pre>
+
+    <div class="note">
+      <strong>run 目标会先 insert-arg。</strong> 它把 <code>mainargs</code> 写进拼接后的 <code>.bin</code>，再调用 <code>VSimTop</code>。如果直接跑 <code>image</code> 生成的 bin，mainargs 还是占位字符串。
+    </div>
+  </section>
+
+  <section class="section" id="dummy">
+    <p class="kicker">06 / dummy</p>
+    <h2>没有输出，但能看到 HIT GOOD TRAP</h2>
+    <p class="section-intro">dummy 只返回 0，没有 UART 输出；程序跳到 PSRAM 后执行 ebreak，SoC 顶层的测试逻辑打印 HIT GOOD TRAP 并停止仿真。实测 3,582,082 拍。</p>
+
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/tests/cpu-tests
+
+cat > /tmp/Makefile.dummy &lt;&lt;EOF
+NAME = dummy
+SRCS = tests/dummy.c
+include $(AM_HOME)/Makefile
+EOF
+
+make -f /tmp/Makefile.dummy ARCH=minirv-ysyxsoc run</code></pre>
+
+    <div class="pre">
+[out] loading to memory region [0x80000000, 0x80000090)
+[out] HIT GOOD TRAP
+[sim] [SoC] halted by ebreak/trap at 3582082 cycles
+    </div>
+
+    <div class="note">
+      <strong>HIT GOOD TRAP 是谁打的？</strong> 不是 AM 的 <code>halt</code>，而是 <code>ysyx_00000000.v</code> 在 ebreak 退休时打印的：读 GPR 的 a0，0 就打印 HIT GOOD TRAP，否则 HIT BAD TRAP，然后调用 <code>npc_halt</code> 让 C++ 测试台退出。
+    </div>
+  </section>
+
+  <section class="section" id="tests">
+    <p class="kicker">07 / 测试套件</p>
+    <h2>cpu-tests 与 riscv-tests</h2>
+    <p class="section-intro">单个测试可以用临时 Makefile 构建；完整套件用各自的 <code>make ... run</code>。SoC 每条指令要等串行 Flash/PSRAM，完整套件会很慢，建议一次只跑一组。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>套件</th><th>命令</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>cpu-tests 全部</td><td><code>cd AM/am-kernels/tests/cpu-tests; make ARCH=minirv-ysyxsoc run</code></td><td>每个测试都会走 loader；按 HIT/FAIL 统计</td></tr>
+          <tr><td>riscv-tests 全部</td><td><code>cd AM/riscv-tests; make ARCH=minirv-ysyxsoc run</code></td><td>默认 TEST_ISA=i m；部分 CSR/异常测试可能超出 minirv 支持</td></tr>
+          <tr><td>单个 add</td><td>见下方临时 Makefile</td><td>实测 HIT GOOD TRAP，160,950,039 拍</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/AM/riscv-tests
+
+cat > /tmp/Makefile.add &lt;&lt;EOF
+NAME = add
+SRCS = isa/rv32ui/add.S
+INC_PATH += $(shell pwd)/env/p $(shell pwd)/isa/macros/scalar
+include $(AM_HOME)/Makefile
+EOF
+
+make -f /tmp/Makefile.add ARCH=minirv-ysyxsoc run</code></pre>
+
+    <div class="pre">
+[out] loading to memory region [0x80000000, 0x8004b740)
+[out] loading to memory region [0x8004b800, 0x8004b900)
+[out] HIT GOOD TRAP
+[sim] [SoC] halted by ebreak/trap at 160950039 cycles
+    </div>
+
+    <div class="note">
+      <strong>完整套件不要开 DEBUG。</strong> 每个测试都打印 PC 会淹没 UART；先跑通一个，再考虑批量。批量时可以利用 <code>+MAX_CYCLES</code> 和 <code>npc_halt</code> 让每项在 ebreak 处停下。
+    </div>
+  </section>
+
+  <section class="section" id="pitfalls">
+    <p class="kicker">08 / 命令与坑</p>
+    <h2>一条命令链，四个常见坑</h2>
+
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/npc/minirv
+make -C soc
+
+./soc/run_color.sh ../../ysyxSoC/ready-to-run/minirv/hello-minirv-ysyxsoc.bin +MAX_CYCLES=300000000
+
+cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/kernels/hello
+make ARCH=minirv-ysyxsoc run mainargs=&quot;Hello, One Student Chip!&quot;</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>症状</th><th>最可能的原因</th><th>先查什么</th></tr></thead>
+        <tbody>
+          <tr><td>flash_read 读到的全是 0</td><td>镜像没读进 16 MiB 数组，或路径错</td><td>打印 image size；确认 <code>f.read</code> 的返回值</td></tr>
+          <tr><td>loader 不打印 loading</td><td>ELF 没写到偏移 369152</td><td><code>gen.sh</code> 的参数；bin 大小是否大于 369152</td></tr>
+          <tr><td>自编 hello 卡住、无输出</td><td><code>putch</code> 还在读 0x10000004</td><td>反汇编 <code>putch</code>；应为 <code>lbu 5</code> + bit 5</td></tr>
+          <tr><td>mainargs 是占位字符串</td><td>只跑了 image，没跑 insert-arg</td><td>用 <code>make ... run mainargs=...</code></td></tr>
+          <tr><td>HIT 不出现</td><td>ebreak 没到，或 a0 非 0</td><td>DEBUG PC 是否到 0x8000；a0 值</td></tr>
+          <tr><td>整套测试太慢</td><td>没有 cache，每条指令走串行 Flash/PSRAM</td><td>先跑单个；用 <code>npc_halt</code> 提前停</td></tr>
+          <tr><td>overriding recipe 警告</td><td>minirv-ysyxsoc.mk 覆盖 npc.mk 的 image/run</td><td>正常；确认最后定义的是 ysyxsoc 版本</td></tr>
+          <tr><td>找不到 klib-minirv-ysyxsoc.a</td><td>没复制或没 touch</td><td><code>klib/build</code> 下的归档</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <p class="tag">一句话总结</p>
+      <h3>谁在跑</h3>
+      <p>上电先跑 Flash 里的 loader；loader 把 ELF 搬到 PSRAM；跳到 0x8000_0000 后跑你编译的程序；ebreak 时 SoC 顶层打印 HIT GOOD TRAP 并停止。Flash 只读，PSRAM 可写，这就是为什么要 loader。</p>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>参考：<code>ysyxSoC/ready-to-run/minirv/gen.sh</code>、<code>ysyxSoC/perip/flash/flash.v</code>、<code>AM/abstract-machine/scripts/minirv-ysyxsoc.mk</code>、<code>AM/abstract-machine/am/src/riscv/npc/trm.c</code>。</p>
+    <p>周期数来自当前 SoC 仿真（16 MiB Flash 模型、PSRAM、APB/SPI、CDC），不是真实硬件时间。</p>
+  </footer>
+</main>
+</body>
+</html>

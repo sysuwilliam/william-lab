@@ -1,0 +1,790 @@
+<title>PS/2 键盘链路</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#f2f5f9;
+  --surface:#ffffff;
+  --surface-2:#e9eef5;
+  --ink:#151d27;
+  --muted:#5b6878;
+  --line:#d3dbe6;
+  --accent:#2450b8;
+  --accent-soft:#e1e9f8;
+  --data:#16744a;
+  --ctrl:#96590a;
+  --danger:#b03434;
+  --code-bg:#edf1f7;
+  --font-sans:"IBM Plex Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono","SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1218;
+    --surface:#151b24;
+    --surface-2:#1b2430;
+    --ink:#e6ecf4;
+    --muted:#9aa8ba;
+    --line:#2a3543;
+    --accent:#8fb0ff;
+    --accent-soft:#1d2c4a;
+    --data:#6ecf9e;
+    --ctrl:#e3ab5f;
+    --danger:#ef8b8b;
+    --code-bg:#1b2430;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1218;
+  --surface:#151b24;
+  --surface-2:#1b2430;
+  --ink:#e6ecf4;
+  --muted:#9aa8ba;
+  --line:#2a3543;
+  --accent:#8fb0ff;
+  --accent-soft:#1d2c4a;
+  --data:#6ecf9e;
+  --ctrl:#e3ab5f;
+  --danger:#ef8b8b;
+  --code-bg:#1b2430;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--font-sans);
+  font-size:15px;
+  line-height:1.75;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.wrap{max-width:1060px;margin:0 auto;padding-block:40px 88px}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent}
+a:hover{border-bottom-color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+code{font-family:var(--font-mono);font-size:.88em;background:var(--code-bg);border:1px solid var(--line);border-radius:4px;padding:.5px 5px;white-space:nowrap}
+h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}
+p{margin:0}
+.masthead{display:flex;flex-direction:column;gap:14px;padding-bottom:30px;border-bottom:1px solid var(--line)}
+.kicker{font-family:var(--font-mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:clamp(30px,5vw,44px);font-weight:600;letter-spacing:-.01em}
+.dek{max-width:62ch;color:var(--muted);font-size:16px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.chip{font-family:var(--font-mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--surface)}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;padding-block:18px;border-bottom:1px solid var(--line);font-family:var(--font-mono);font-size:12px}
+.toc a{color:var(--muted)}
+.toc a:hover{color:var(--accent)}
+section{padding-top:54px;display:flex;flex-direction:column;gap:20px}
+.eyebrow{font-family:var(--font-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.section-head{display:flex;flex-direction:column;gap:8px;max-width:70ch}
+.section-head h2{font-size:24px;font-weight:600}
+.section-head p{color:var(--muted);font-size:14.5px}
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px}
+.step{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 11px;color:var(--ink)}
+.step em{font-style:normal;color:var(--muted);margin-left:6px;font-size:10.5px}
+.arrow{color:var(--muted)}
+figure.diagram{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 20px 14px}
+figure.diagram svg{width:100%;height:auto;display:block;min-width:720px}
+.figscroll{overflow-x:auto}
+figcaption{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.65}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.sw{display:inline-block;width:20px;height:2px;vertical-align:middle;margin-right:6px}
+.sw.data{background:var(--data)}.sw.clk{background:var(--accent)}.sw.ctrl{background:var(--ctrl)}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 14px;min-width:0}
+.card h3{font-size:16px;font-weight:600;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card h3 .file{font-family:var(--font-mono);font-size:11.5px;font-weight:400;color:var(--muted)}
+.card .role{font-size:13px;color:var(--muted);margin-top:4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;font-weight:500;padding:8px 8px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.sig{font-family:var(--font-mono);font-size:12.5px;white-space:nowrap}
+td.num{font-variant-numeric:tabular-nums;font-family:var(--font-mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.dir{font-family:var(--font-mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;border:1px solid;border-radius:999px;padding:1px 6px}
+.dir.in{color:var(--accent);border-color:var(--accent)}
+.dir.out{color:var(--data);border-color:var(--data)}
+.note{border-left:3px solid var(--accent);background:var(--surface-2);border-radius:0 8px 8px 0;padding:12px 16px;font-size:13.5px;color:var(--ink)}
+.note strong{font-weight:600}
+ul.tight{margin:0;padding-left:1.15em;display:flex;flex-direction:column;gap:6px;font-size:14px}
+ul.tight li::marker{color:var(--muted)}
+.digits{display:flex;flex-wrap:wrap;gap:22px}
+.dgroup{display:flex;flex-direction:column;gap:8px;min-width:150px}
+.dgroup .cap{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.dcells{display:flex;gap:6px}
+.dcell{width:60px;height:78px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--font-mono);gap:2px}
+.dcell .v{font-size:27px;font-weight:600;line-height:1}
+.dcell .s{font-size:9px;color:var(--muted);letter-spacing:.04em}
+.dcell.off{opacity:.4;border-style:dashed}
+.dcell.off .v{color:var(--muted)}
+.cmd{font-family:var(--font-mono);font-size:12px;line-height:1.7;background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;white-space:pre;color:var(--ink)}
+.footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 24px}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+svg text{font-family:var(--font-sans)}
+svg .block{fill:var(--surface-2);stroke:var(--line);stroke-width:1.2}
+svg .block.accent{fill:var(--accent-soft);stroke:var(--accent)}
+svg .bt{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--ink)}
+svg .bs{font-size:10.5px;fill:var(--muted)}
+svg .lbl{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
+svg .wire{fill:none;stroke-width:1.8}
+svg .wire.data{stroke:var(--data)}
+svg .wire.clk{stroke:var(--accent)}
+svg .wire.ctrl{stroke:var(--ctrl)}
+svg .edge{fill:none;stroke:var(--muted);stroke-width:1.4}
+svg .boundary{fill:none;stroke:var(--line);stroke-dasharray:6 6;stroke-width:1.2}
+svg .mk-data{fill:var(--data)}
+svg .mk-clk{fill:var(--accent)}
+svg .mk-ctrl{fill:var(--ctrl)}
+svg .mk-edge{fill:var(--muted)}
+svg .bit{font-family:var(--font-mono);font-size:15px;font-weight:600;fill:var(--ink)}
+svg .bname{font-family:var(--font-mono);font-size:9.5px;fill:var(--muted)}
+svg .sig{font-family:var(--font-mono);font-size:11px;fill:var(--ink)}
+svg .note{font-size:10.5px;fill:var(--muted)}
+svg .wave{fill:none;stroke:var(--muted);stroke-width:1.4}
+svg .sample{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 3;opacity:.65}
+svg .cellsep{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+svg .state{fill:var(--surface-2);stroke:var(--line);stroke-width:1.3}
+svg .state.main{fill:var(--accent-soft);stroke:var(--accent)}
+</style>
+
+<div class="wrap">
+  <header class="masthead">
+    <div class="kicker">实验七 · 数字逻辑与计算机组成</div>
+    <h1>PS/2 键盘链路</h1>
+    <p class="dek">从 NVBoard 键盘的两根线，到六位数码管上的字形。整条链的结构、接口、时序与验收逐项对照，方便随时翻回来核对。</p>
+    <div class="meta">
+      <span class="chip">npc/lab/7_keyboard</span>
+      <span class="chip">7 个 Verilog 文件</span>
+      <span class="chip">3 个 testbench</span>
+      <span class="chip">2026-11-07</span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#chain">整链</a>
+    <a href="#frame">一帧</a>
+    <a href="#interfaces">接口</a>
+    <a href="#ctrl">状态机</a>
+    <a href="#display">显示</a>
+    <a href="#verify">验证</a>
+    <a href="#accept">验收</a>
+  </nav>
+
+  <section id="chain">
+    <div class="section-head">
+      <div class="eyebrow">01 / Chain</div>
+      <h2>整链总览</h2>
+      <p>整条链做五次翻译：电平变成 11 位帧，帧变成字节，字节变成按键事件，事件变成 ASCII，最后变成段码。每一段只暴露自己那层的接口。</p>
+    </div>
+    <div class="steps" aria-label="五次翻译">
+      <span class="step">电平<em>two wires</em></span><span class="arrow">→</span>
+      <span class="step">11 位帧<em>frame</em></span><span class="arrow">→</span>
+      <span class="step">字节<em>byte</em></span><span class="arrow">→</span>
+      <span class="step">按键事件<em>make / break</em></span><span class="arrow">→</span>
+      <span class="step">ASCII<em>lookup</em></span><span class="arrow">→</span>
+      <span class="step">段码<em>segments</em></span>
+    </div>
+
+    <figure class="diagram">
+      <div class="figscroll"><svg viewBox="0 0 1060 284" role="img" aria-label="整链结构：NVBoard 键盘模拟器经 ps2_clk 和 ps2_data 进入 ps2_keyboard，再经 key_ctrl 分出 code、count、show，code 经 scancode2ascii 变成 ascii，最后 display 输出 seg0 到 seg5 到 NVBoard 数码管">
+        <defs>
+          <marker id="c-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-data"/></marker>
+          <marker id="c-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-clk"/></marker>
+          <marker id="c-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-ctrl"/></marker>
+        </defs>
+
+        <rect x="200" y="14" width="700" height="236" rx="16" class="boundary"/>
+        <text x="218" y="36" class="lbl">keyboard.v 顶层边界</text>
+
+        <rect x="25" y="140" width="150" height="80" rx="10" class="block"/>
+        <text x="100" y="174" text-anchor="middle" class="bt">NVBoard</text>
+        <text x="100" y="194" text-anchor="middle" class="bs">键盘模拟器（SDL）</text>
+
+        <rect x="245" y="140" width="165" height="80" rx="10" class="block"/>
+        <text x="327" y="170" text-anchor="middle" class="bt">ps2_keyboard</text>
+        <text x="327" y="190" text-anchor="middle" class="bs">收帧 + 8 字节 FIFO</text>
+
+        <rect x="485" y="140" width="170" height="80" rx="10" class="block accent"/>
+        <text x="570" y="170" text-anchor="middle" class="bt">key_ctrl</text>
+        <text x="570" y="190" text-anchor="middle" class="bs">字节 → 按键事件</text>
+
+        <rect x="485" y="24" width="170" height="72" rx="10" class="block"/>
+        <text x="570" y="52" text-anchor="middle" class="bt">scancode2ascii</text>
+        <text x="570" y="71" text-anchor="middle" class="bs">扫描码 → ASCII</text>
+
+        <rect x="735" y="140" width="150" height="80" rx="10" class="block"/>
+        <text x="810" y="170" text-anchor="middle" class="bt">display</text>
+        <text x="810" y="190" text-anchor="middle" class="bs">bin2bcd + 6×bcd</text>
+
+        <rect x="915" y="140" width="130" height="80" rx="10" class="block"/>
+        <text x="980" y="174" text-anchor="middle" class="bt">NVBoard</text>
+        <text x="980" y="194" text-anchor="middle" class="bs">六位数码管</text>
+
+        <path d="M175,168 H245" class="wire data" marker-end="url(#c-green)"/>
+        <text x="210" y="160" text-anchor="middle" class="lbl">ps2_data</text>
+        <path d="M175,192 H245" class="wire clk" marker-end="url(#c-blue)"/>
+        <text x="210" y="207" text-anchor="middle" class="lbl">ps2_clk</text>
+
+        <path d="M410,162 H485" class="wire data" marker-end="url(#c-green)"/>
+        <text x="447" y="154" text-anchor="middle" class="lbl">data[7:0]</text>
+        <path d="M410,184 H485" class="wire data" marker-end="url(#c-green)"/>
+        <text x="447" y="199" text-anchor="middle" class="lbl">ready</text>
+        <path d="M485,208 H410" class="wire ctrl" marker-end="url(#c-amber)"/>
+        <text x="447" y="223" text-anchor="middle" class="lbl">nextdata_n</text>
+
+        <path d="M570,140 V96" class="wire data" marker-end="url(#c-green)"/>
+        <text x="580" y="122" class="lbl">code[7:0]</text>
+
+        <path d="M655,60 H810 V140" class="wire data" marker-end="url(#c-green)"/>
+        <text x="700" y="52" text-anchor="middle" class="lbl">ascii[7:0] + valid</text>
+
+        <path d="M655,172 H735" class="wire data" marker-end="url(#c-green)"/>
+        <text x="695" y="163" text-anchor="middle" class="lbl">code / count / show</text>
+
+        <path d="M885,180 H915" class="wire data" marker-end="url(#c-green)"/>
+
+      </svg></div>
+      <figcaption>顶层边界内是 <code>keyboard.v</code>。PS/2 两根线由 NVBoard 的键盘模拟器驱动，段码输出到 NVBoard 的六位数码管。绿色是数据，蓝色是时钟，琥珀色是握手。</figcaption>
+    </figure>
+    <div class="legend" aria-label="线色图例">
+      <span><span class="sw data"></span>数据</span>
+      <span><span class="sw clk"></span>时钟</span>
+      <span><span class="sw ctrl"></span>握手</span>
+    </div>
+  </section>
+
+  <section id="frame">
+    <div class="section-head">
+      <div class="eyebrow">02 / Frame</div>
+      <h2>一帧 11 位</h2>
+      <p>键盘每发一个字节就是 11 个时钟周期。数据在时钟高电平期间换，接收端在下降沿采样，采样点正好落在每一位的中间。</p>
+    </div>
+    <div class="split">
+      <div class="card">
+        <h3>位序</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>位</th><th>0</th><th>1–8</th><th>9</th><th>10</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">含义</td><td>起始位</td><td>D0–D7</td><td>奇校验</td><td>停止位</td></tr>
+              <tr><td class="sig">值</td><td class="num">0</td><td>LSB 先发</td><td>补成奇数个 1</td><td class="num">1</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="role">例：键 A 的码 <code>0x1C</code> 是 <code>0001 1100</code>，三位为 1，校验位取 0。线上顺序是 <code>0 0 0 1 1 1 0 0 0 0 1</code>。</p>
+      </div>
+      <div class="card">
+        <h3>接收端怎么认这一帧</h3>
+        <ul class="tight">
+          <li>前 10 个下降沿把线上的值存进 <code>buffer[0..9]</code>，第 11 个下降沿对应停止位，现场检查，不存。</li>
+          <li>三项同时成立才收下：起始位为 0、停止位为 1、<code>^buffer[9:1]</code> 为 1。</li>
+          <li>通过后 <code>buffer[8:1]</code> 正好是 D7 到 D0，直接就是原字节。</li>
+          <li>校验失败也把位计数清零，下一帧重新对齐。</li>
+        </ul>
+      </div>
+    </div>
+
+    <figure class="diagram">
+      <div class="figscroll"><svg viewBox="0 0 1060 300" role="img" aria-label="一帧的时序：时钟高电平期间数据改变，每个下降沿用虚线标出采样点；数据位依次是起始位、D0 到 D7、校验位和停止位">
+        <text x="40" y="92" class="sig">PS2_CLK</text>
+        <text x="40" y="204" class="sig">PS2_DAT</text>
+        <text x="40" y="247" class="sig">位</text>
+
+        <path class="wave" d="M120,120 L120,60 L160,60 L160,120 L200,120 L200,60 L240,60 L240,120 L280,120 L280,60 L320,60 L320,120 L360,120 L360,60 L400,60 L400,120 L440,120 L440,60 L480,60 L480,120 L520,120 L520,60 L560,60 L560,120 L600,120 L600,60 L640,60 L640,120 L680,120 L680,60 L720,60 L720,120 L760,120 L760,60 L800,60 L800,120 L840,120 L840,60 L880,60 L880,120 L920,120 L920,60 L960,60 L960,120 L1000,120"/>
+
+        <line x1="160" y1="126" x2="160" y2="176" class="sample"/>
+        <line x1="240" y1="126" x2="240" y2="176" class="sample"/>
+        <line x1="320" y1="126" x2="320" y2="176" class="sample"/>
+        <line x1="400" y1="126" x2="400" y2="176" class="sample"/>
+        <line x1="480" y1="126" x2="480" y2="176" class="sample"/>
+        <line x1="560" y1="126" x2="560" y2="176" class="sample"/>
+        <line x1="640" y1="126" x2="640" y2="176" class="sample"/>
+        <line x1="720" y1="126" x2="720" y2="176" class="sample"/>
+        <line x1="800" y1="126" x2="800" y2="176" class="sample"/>
+        <line x1="880" y1="126" x2="880" y2="176" class="sample"/>
+        <line x1="960" y1="126" x2="960" y2="176" class="sample"/>
+
+        <text x="408" y="40" class="note">每个下降沿采样一位</text>
+        <line x1="400" y1="46" x2="400" y2="54" class="sample"/>
+
+        <rect x="120" y="184" width="880" height="40" rx="4" fill="none" stroke="none"/>
+        <line x1="120" y1="184" x2="1000" y2="184" class="cellsep"/>
+        <line x1="120" y1="224" x2="1000" y2="224" class="cellsep"/>
+        <line x1="200" y1="184" x2="200" y2="224" class="cellsep"/>
+        <line x1="280" y1="184" x2="280" y2="224" class="cellsep"/>
+        <line x1="360" y1="184" x2="360" y2="224" class="cellsep"/>
+        <line x1="440" y1="184" x2="440" y2="224" class="cellsep"/>
+        <line x1="520" y1="184" x2="520" y2="224" class="cellsep"/>
+        <line x1="600" y1="184" x2="600" y2="224" class="cellsep"/>
+        <line x1="680" y1="184" x2="680" y2="224" class="cellsep"/>
+        <line x1="760" y1="184" x2="760" y2="224" class="cellsep"/>
+        <line x1="840" y1="184" x2="840" y2="224" class="cellsep"/>
+        <line x1="920" y1="184" x2="920" y2="224" class="cellsep"/>
+        <line x1="1000" y1="184" x2="1000" y2="224" class="cellsep"/>
+
+        <text x="160" y="210" text-anchor="middle" class="bit">0</text>
+        <text x="240" y="210" text-anchor="middle" class="bit">0</text>
+        <text x="320" y="210" text-anchor="middle" class="bit">0</text>
+        <text x="400" y="210" text-anchor="middle" class="bit">1</text>
+        <text x="480" y="210" text-anchor="middle" class="bit">1</text>
+        <text x="560" y="210" text-anchor="middle" class="bit">1</text>
+        <text x="640" y="210" text-anchor="middle" class="bit">0</text>
+        <text x="720" y="210" text-anchor="middle" class="bit">0</text>
+        <text x="800" y="210" text-anchor="middle" class="bit">0</text>
+        <text x="880" y="210" text-anchor="middle" class="bit">0</text>
+        <text x="960" y="210" text-anchor="middle" class="bit">1</text>
+
+        <text x="160" y="247" text-anchor="middle" class="bname">start</text>
+        <text x="240" y="247" text-anchor="middle" class="bname">D0</text>
+        <text x="320" y="247" text-anchor="middle" class="bname">D1</text>
+        <text x="400" y="247" text-anchor="middle" class="bname">D2</text>
+        <text x="480" y="247" text-anchor="middle" class="bname">D3</text>
+        <text x="560" y="247" text-anchor="middle" class="bname">D4</text>
+        <text x="640" y="247" text-anchor="middle" class="bname">D5</text>
+        <text x="720" y="247" text-anchor="middle" class="bname">D6</text>
+        <text x="800" y="247" text-anchor="middle" class="bname">D7</text>
+        <text x="880" y="247" text-anchor="middle" class="bname">parity</text>
+        <text x="960" y="247" text-anchor="middle" class="bname">stop</text>
+
+        <text x="120" y="278" class="note">0x1C：起始位 0，D0–D7 低位先发，奇校验 0，停止位 1</text>
+      </svg></div>
+      <figcaption>真实键盘的 PS/2 时钟在 10 到 16.7 kHz；NVBoard 模拟器跟着主循环推进，半周期大约十来个系统时钟。信号只在下降沿有效，所以接收器只关心这个边沿。</figcaption>
+    </figure>
+  </section>
+
+  <section id="interfaces">
+    <div class="section-head">
+      <div class="eyebrow">03 / Interfaces</div>
+      <h2>模块接口清单</h2>
+      <p>每个模块只做一件事，接口窄到能一眼看完。方向标记里 <span class="dir in">in</span> 是输入，<span class="dir out">out</span> 是输出。</p>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>ps2_keyboard <span class="file">vsrc/ps2_keyboard.v</span></h3>
+        <p class="role">同步、下降沿检测、11 位收帧、校验、8 字节 FIFO。只吐字节，不理解通码断码。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>信号</th><th>方向</th><th>位宽</th><th>含义</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">clk</td><td><span class="dir in">in</span></td><td class="num">1</td><td>系统时钟</td></tr>
+              <tr><td class="sig">clrn</td><td><span class="dir in">in</span></td><td class="num">1</td><td>同步复位，低有效</td></tr>
+              <tr><td class="sig">ps2_clk</td><td><span class="dir in">in</span></td><td class="num">1</td><td>键盘时钟，异步</td></tr>
+              <tr><td class="sig">ps2_data</td><td><span class="dir in">in</span></td><td class="num">1</td><td>键盘数据</td></tr>
+              <tr><td class="sig">nextdata_n</td><td><span class="dir in">in</span></td><td class="num">1</td><td>低有效一拍，取走队头</td></tr>
+              <tr><td class="sig">data</td><td><span class="dir out">out</span></td><td class="num">8</td><td>FIFO 队头</td></tr>
+              <tr><td class="sig">ready</td><td><span class="dir out">out</span></td><td class="num">1</td><td>FIFO 非空</td></tr>
+              <tr><td class="sig">overflow</td><td><span class="dir out">out</span></td><td class="num">1</td><td>溢出，粘滞到复位</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>key_ctrl <span class="file">vsrc/key_ctrl.v</span></h3>
+        <p class="role">把字节流解释成按键事件：当前键码、按下次数、是否按住。四状态机处理 F0 和 E0 前缀。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>信号</th><th>方向</th><th>位宽</th><th>含义</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">clk</td><td><span class="dir in">in</span></td><td class="num">1</td><td>系统时钟</td></tr>
+              <tr><td class="sig">clrn</td><td><span class="dir in">in</span></td><td class="num">1</td><td>同步复位，低有效</td></tr>
+              <tr><td class="sig">data</td><td><span class="dir in">in</span></td><td class="num">8</td><td>FIFO 队头</td></tr>
+              <tr><td class="sig">ready</td><td><span class="dir in">in</span></td><td class="num">1</td><td>FIFO 非空</td></tr>
+              <tr><td class="sig">nextdata_n</td><td><span class="dir out">out</span></td><td class="num">1</td><td>取走队头，低有效一拍</td></tr>
+              <tr><td class="sig">code</td><td><span class="dir out">out</span></td><td class="num">8</td><td>当前或最后一次键码</td></tr>
+              <tr><td class="sig">count</td><td><span class="dir out">out</span></td><td class="num">8</td><td>按下次数，0 到 99</td></tr>
+              <tr><td class="sig">show</td><td><span class="dir out">out</span></td><td class="num">1</td><td>1 表示有键按住</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>scancode2ascii <span class="file">vsrc/scancode2ascii.v</span></h3>
+        <p class="role">纯组合查找表，覆盖数字和字母，其余键 <code>valid</code> 为 0。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>信号</th><th>方向</th><th>位宽</th><th>含义</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">code</td><td><span class="dir in">in</span></td><td class="num">8</td><td>Set 2 扫描码</td></tr>
+              <tr><td class="sig">ascii</td><td><span class="dir out">out</span></td><td class="num">8</td><td>对应 ASCII</td></tr>
+              <tr><td class="sig">valid</td><td><span class="dir out">out</span></td><td class="num">1</td><td>是否收录</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="role">0 到 9 给 <code>0x30</code> 到 <code>0x39</code>，A 到 Z 给 <code>0x61</code> 到 <code>0x7A</code>，无 Shift 时小写。</p>
+      </div>
+
+      <div class="card">
+        <h3>bin2bcd <span class="file">vsrc/bin2bcd.v</span></h3>
+        <p class="role">8 位二进制转两位十进制，逐位移位加三，不用除法器；超过 99 时钳在 99。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>信号</th><th>方向</th><th>位宽</th><th>含义</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">bin</td><td><span class="dir in">in</span></td><td class="num">8</td><td>次数</td></tr>
+              <tr><td class="sig">tens</td><td><span class="dir out">out</span></td><td class="num">4</td><td>十位</td></tr>
+              <tr><td class="sig">ones</td><td><span class="dir out">out</span></td><td class="num">4</td><td>个位</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>display <span class="file">vsrc/display.v</span></h3>
+        <p class="role">六位数码管的排布与熄灭控制，内部例化 bin2bcd 和六份 bcd 译码。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>信号</th><th>方向</th><th>位宽</th><th>含义</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">code</td><td><span class="dir in">in</span></td><td class="num">8</td><td>键码</td></tr>
+              <tr><td class="sig">ascii</td><td><span class="dir in">in</span></td><td class="num">8</td><td>ASCII</td></tr>
+              <tr><td class="sig">ascii_valid</td><td><span class="dir in">in</span></td><td class="num">1</td><td>ASCII 是否有效</td></tr>
+              <tr><td class="sig">count</td><td><span class="dir in">in</span></td><td class="num">8</td><td>次数</td></tr>
+              <tr><td class="sig">show</td><td><span class="dir in">in</span></td><td class="num">1</td><td>是否按住</td></tr>
+              <tr><td class="sig">seg0–seg5</td><td><span class="dir out">out</span></td><td class="num">8×6</td><td>段码，低电平点亮</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>keyboard <span class="file">vsrc/keyboard.v</span></h3>
+        <p class="role">顶层，把上面几块连起来，并留出板级端口。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>信号</th><th>方向</th><th>位宽</th><th>含义</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">clk</td><td><span class="dir in">in</span></td><td class="num">1</td><td>系统时钟</td></tr>
+              <tr><td class="sig">rst</td><td><span class="dir in">in</span></td><td class="num">1</td><td>复位，高有效</td></tr>
+              <tr><td class="sig">ps2_clk</td><td><span class="dir in">in</span></td><td class="num">1</td><td>PS/2 时钟</td></tr>
+              <tr><td class="sig">ps2_data</td><td><span class="dir in">in</span></td><td class="num">1</td><td>PS/2 数据</td></tr>
+              <tr><td class="sig">seg0–seg5</td><td><span class="dir out">out</span></td><td class="num">8×6</td><td>六位数码管</td></tr>
+              <tr><td class="sig">led</td><td><span class="dir out">out</span></td><td class="num">16</td><td>led[0]=ready，led[1]=overflow</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>板级绑定 <span class="file">constr/keyboard.nxdc</span></h3>
+      <div class="split">
+        <div class="scroll">
+          <table>
+            <thead><tr><th>顶层信号</th><th>NVBoard 引脚</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">rst</td><td class="sig">BTNC</td><td>按住复位</td></tr>
+              <tr><td class="sig">ps2_clk</td><td class="sig">PS2_CLK</td><td>模拟器驱动</td></tr>
+              <tr><td class="sig">ps2_data</td><td class="sig">PS2_DAT</td><td>模拟器驱动</td></tr>
+              <tr><td class="sig">seg0–seg5</td><td class="sig">SEG0–SEG5</td><td>每组 8 脚，含 DP</td></tr>
+              <tr><td class="sig">led</td><td class="sig">LD15–LD0</td><td>调试用</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="note"><strong>注意：</strong>PS/2 两根线在顶层是输入，方向由板子固定；约束文件里第二个名字才是引脚名。数码管每个端口要绑满 8 个引脚，向量高位在前。</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ctrl">
+    <div class="section-head">
+      <div class="eyebrow">04 / Controller</div>
+      <h2>key_ctrl 的状态机</h2>
+      <p>四个状态只记住"上一帧是什么前缀"。真正的判断都发生在拆包拍，用收到的字节和当前状态决定下一步。</p>
+    </div>
+
+    <figure class="diagram">
+      <div class="figscroll"><svg viewBox="0 0 860 320" role="img" aria-label="key_ctrl 四状态图：正常状态收到 F0 进入松手状态、收到 E0 进入扩展状态；松手状态收到任意码回到正常；扩展状态收到 F0 进入扩展松手，收到其它码回到正常；扩展松手收到任意码回到正常">
+        <defs>
+          <marker id="s-edge" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-edge"/></marker>
+        </defs>
+
+        <rect x="110" y="130" width="170" height="60" rx="10" class="state main"/>
+        <text x="195" y="156" text-anchor="middle" class="bt">S_NORMAL</text>
+        <text x="195" y="175" text-anchor="middle" class="bs">正常，等一个码字</text>
+
+        <rect x="530" y="130" width="170" height="60" rx="10" class="state"/>
+        <text x="615" y="156" text-anchor="middle" class="bt">S_BREAK</text>
+        <text x="615" y="175" text-anchor="middle" class="bs">松手码</text>
+
+        <rect x="110" y="20" width="170" height="60" rx="10" class="state"/>
+        <text x="195" y="46" text-anchor="middle" class="bt">S_EXT</text>
+        <text x="195" y="65" text-anchor="middle" class="bs">扩展键的码</text>
+
+        <rect x="530" y="20" width="170" height="60" rx="10" class="state"/>
+        <text x="615" y="46" text-anchor="middle" class="bt">S_EXT_BREAK</text>
+        <text x="615" y="65" text-anchor="middle" class="bs">扩展键松手</text>
+
+        <path d="M280,150 H530" class="edge" marker-end="url(#s-edge)"/>
+        <text x="405" y="142" text-anchor="middle" class="lbl">收到 F0</text>
+
+        <path d="M530,172 H280" class="edge" marker-end="url(#s-edge)"/>
+        <text x="405" y="192" text-anchor="middle" class="lbl">任意码，等于 code 时清 show</text>
+
+        <path d="M185,130 V80" class="edge" marker-end="url(#s-edge)"/>
+        <text x="175" y="108" text-anchor="end" class="lbl">收到 E0</text>
+
+        <path d="M205,80 V130" class="edge" marker-end="url(#s-edge)"/>
+        <text x="215" y="108" text-anchor="start" class="lbl">其它码</text>
+
+        <path d="M280,50 H530" class="edge" marker-end="url(#s-edge)"/>
+        <text x="405" y="42" text-anchor="middle" class="lbl">收到 F0</text>
+
+        <path d="M530,66 H470 V105 H240 V130" class="edge" marker-end="url(#s-edge)"/>
+        <text x="355" y="98" text-anchor="middle" class="lbl">任意码</text>
+
+        <path d="M110,145 C80,145 80,175 110,175" class="edge" marker-end="url(#s-edge)"/>
+        <text x="72" y="166" text-anchor="end" class="lbl">普通码</text>
+
+        <text x="195" y="228" text-anchor="middle" class="note">普通码：新按下计数，重复帧忽略</text>
+        <text x="615" y="228" text-anchor="middle" class="note">扩展键整段不显示、不计数</text>
+        <text x="430" y="292" text-anchor="middle" class="note">状态只由收到的字节决定；拆包拍才更新状态和输出</text>
+      </svg></div>
+      <figcaption>同一个字节在不同状态下含义不同：<code>1C</code> 在正常状态是按下，在松手状态是松开。状态机记住的正是这件事。</figcaption>
+    </figure>
+
+    <div class="split">
+      <div class="card">
+        <h3>解码表</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>状态</th><th>收到</th><th>动作</th><th>次态</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">NORMAL</td><td class="sig">F0</td><td>只记前缀</td><td class="sig">BREAK</td></tr>
+              <tr><td class="sig">NORMAL</td><td>码 C，未按住</td><td><code>code←C</code>，<code>show←1</code>，计数加一</td><td class="sig">NORMAL</td></tr>
+              <tr><td class="sig">NORMAL</td><td>码 C，按住且同码</td><td>重复帧，忽略</td><td class="sig">NORMAL</td></tr>
+              <tr><td class="sig">NORMAL</td><td class="sig">E0</td><td>只记前缀</td><td class="sig">EXT</td></tr>
+              <tr><td class="sig">BREAK</td><td>码 C</td><td>C 等于 <code>code</code> 时 <code>show←0</code></td><td class="sig">NORMAL</td></tr>
+              <tr><td class="sig">EXT</td><td class="sig">F0</td><td>记扩展松手</td><td class="sig">EXT_BREAK</td></tr>
+              <tr><td class="sig">EXT</td><td>其它码</td><td>忽略扩展键</td><td class="sig">NORMAL</td></tr>
+              <tr><td class="sig">EXT_BREAK</td><td>任意码</td><td>吞掉</td><td class="sig">NORMAL</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h3>几条硬规则</h3>
+        <ul class="tight">
+          <li>重复帧判据是 <code>show &amp;&amp; cur_byte == code</code>，按住只计一次。</li>
+          <li>松开只在 <code>cur_byte == code</code> 时清 <code>show</code>，松开别的键不熄灭。</li>
+          <li>计数到 99 饱和，不回绕，和两位十进制显示对齐。</li>
+          <li>E0 开头的扩展键整段吞掉，不显示也不计数。</li>
+          <li><code>code</code> 在松开后保持不变，显示层靠 <code>show</code> 决定是否熄灭。</li>
+        </ul>
+      </div>
+    </div>
+
+    <figure class="diagram">
+      <div class="figscroll"><svg viewBox="0 0 860 250" role="img" aria-label="读 FIFO 的节奏：ready 为高时，nextdata_n 低一拍签收，taking 在同一拍为高，cur_byte 换成队头，下一拍解码并回到空闲">
+        <text x="40" y="58" class="sig">clk</text>
+        <text x="40" y="104" class="sig">ready</text>
+        <text x="40" y="144" class="sig">nextdata_n</text>
+        <text x="40" y="184" class="sig">taking</text>
+        <text x="40" y="224" class="sig">cur_byte</text>
+
+        <path class="wave" d="M140,70 L140,40 L190,40 L190,70 L240,70 L240,40 L290,40 L290,70 L340,70 L340,40 L390,40 L390,70 L440,70 L440,40 L490,40 L490,70 L540,70"/>
+
+        <line x1="140" y1="100" x2="540" y2="100" stroke="var(--data)" stroke-width="1.8"/>
+        <text x="152" y="94" class="note">1</text>
+
+        <path d="M140,120 H240 V140 H340 V120 H440 V140 H540" fill="none" stroke="var(--ctrl)" stroke-width="1.8"/>
+        <text x="290" y="112" text-anchor="middle" class="note">低一拍</text>
+
+        <path d="M140,180 H240 V160 H340 V180 H440 V160 H540" fill="none" stroke="var(--accent)" stroke-width="1.8"/>
+        <text x="290" y="152" text-anchor="middle" class="note">签收</text>
+
+        <text x="196" y="224" class="note">—</text>
+        <text x="290" y="224" text-anchor="middle" class="sig">H0</text>
+        <text x="490" y="224" text-anchor="middle" class="sig">H1</text>
+
+        <line x1="240" y1="32" x2="240" y2="232" stroke="var(--line)" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="340" y1="32" x2="340" y2="232" stroke="var(--line)" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="440" y1="32" x2="440" y2="232" stroke="var(--line)" stroke-width="1" stroke-dasharray="4 4"/>
+
+        <text x="290" y="24" text-anchor="middle" class="lbl">取数拍</text>
+        <text x="390" y="24" text-anchor="middle" class="lbl">拆包拍</text>
+        <text x="490" y="24" text-anchor="middle" class="lbl">下一字节：再签收一拍</text>
+      </svg></div>
+      <figcaption>签收和拆包是相邻的两拍：签收拍把 <code>data</code> 存进 <code>cur_byte</code> 并拉低 <code>nextdata_n</code> 一拍；拆包拍看手里的字节，同时 FIFO 前移读指针。队列里还有字节时，拆包的下一个时钟沿就开始下一次签收，不会停下来等。</figcaption>
+    </figure>
+  </section>
+
+  <section id="display">
+    <div class="section-head">
+      <div class="eyebrow">05 / Display</div>
+      <h2>六位数码管的排布</h2>
+      <p>从右往左是键码两位、ASCII 两位、次数两位。松开时低四位全灭，次数保留。下面是按一下 A 的样子。</p>
+    </div>
+
+    <div class="digits">
+      <div class="dgroup">
+        <span class="cap">次数（十进制）</span>
+        <div class="dcells">
+          <div class="dcell"><span class="v">0</span><span class="s">seg5</span></div>
+          <div class="dcell"><span class="v">1</span><span class="s">seg4</span></div>
+        </div>
+      </div>
+      <div class="dgroup">
+        <span class="cap">ASCII（十六进制）</span>
+        <div class="dcells">
+          <div class="dcell"><span class="v">6</span><span class="s">seg3</span></div>
+          <div class="dcell"><span class="v">1</span><span class="s">seg2</span></div>
+        </div>
+      </div>
+      <div class="dgroup">
+        <span class="cap">键码（十六进制）</span>
+        <div class="dcells">
+          <div class="dcell"><span class="v">1</span><span class="s">seg1</span></div>
+          <div class="dcell"><span class="v">C</span><span class="s">seg0</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="digits" aria-label="松开后的显示">
+      <div class="dgroup">
+        <span class="cap">松开后</span>
+        <div class="dcells">
+          <div class="dcell"><span class="v">0</span><span class="s">seg5</span></div>
+          <div class="dcell"><span class="v">1</span><span class="s">seg4</span></div>
+          <div class="dcell off"><span class="v">–</span><span class="s">seg3</span></div>
+          <div class="dcell off"><span class="v">–</span><span class="s">seg2</span></div>
+          <div class="dcell off"><span class="v">–</span><span class="s">seg1</span></div>
+          <div class="dcell off"><span class="v">–</span><span class="s">seg0</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="card">
+        <h3>规则</h3>
+        <ul class="tight">
+          <li><code>show=0</code> 时 <code>seg0</code> 到 <code>seg3</code> 送 <code>0xFF</code>，全灭；次数两位照常显示。</li>
+          <li><code>ascii_valid=0</code>（Shift 这类没收录的键）时，中间两位灭，低两位仍显示键码。</li>
+          <li>次数用十进制，reset 后显示 <code>00</code>；键码和 ASCII 用十六进制。</li>
+          <li>段码低电平点亮，端口 <code>bit7–bit1</code> 是 A–G，<code>bit0</code> 是小数点，接 1 熄灭。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>例：按 A</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>数码管</th><th>来源</th><th>值</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">seg1 seg0</td><td><code>code</code></td><td class="sig">1C</td></tr>
+              <tr><td class="sig">seg3 seg2</td><td><code>ascii</code></td><td class="sig">61</td></tr>
+              <tr><td class="sig">seg5 seg4</td><td><code>count</code></td><td class="sig">01</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="role">松开 A 后低四位全灭，次数仍是 01。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="verify">
+    <div class="section-head">
+      <div class="eyebrow">06 / Verify</div>
+      <h2>文件、仿真与上板</h2>
+      <p>三层验证：接收器单独测、控制器单独测、整链按验收条款测。NVBoard 用来手动确认显示效果。</p>
+    </div>
+
+    <div class="split">
+      <div class="card">
+        <h3>文件</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>文件</th><th>职责</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">ps2_keyboard.v</td><td>收帧、校验、FIFO</td></tr>
+              <tr><td class="sig">key_ctrl.v</td><td>前缀识别、按下松开、计数</td></tr>
+              <tr><td class="sig">scancode2ascii.v</td><td>扫描码到 ASCII 的查找表</td></tr>
+              <tr><td class="sig">bin2bcd.v</td><td>8 位转两位十进制</td></tr>
+              <tr><td class="sig">display.v</td><td>六位排布与熄灭</td></tr>
+              <tr><td class="sig">keyboard.v</td><td>顶层连线</td></tr>
+              <tr><td class="sig">bcd.v</td><td>十六进制到七段段码</td></tr>
+              <tr><td class="sig">csrc/main.cpp</td><td>NVBoard 主循环</td></tr>
+              <tr><td class="sig">constr/keyboard.nxdc</td><td>引脚绑定</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h3>三个 testbench</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>文件</th><th>检查项</th><th>覆盖</th></tr></thead>
+            <tbody>
+              <tr><td class="sig">tb_ps2_keyboard.cpp</td><td class="num">21</td><td>帧、FIFO、坏帧、溢出</td></tr>
+              <tr><td class="sig">tb_key_ctrl.cpp</td><td class="num">27</td><td>前缀、重复、松开、E0、饱和</td></tr>
+              <tr><td class="sig">tb_keyboard.cpp</td><td class="num">36</td><td>整链段码与验收四条</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="role">都支持 FST 波形，整链那张能直接从两根线看到段码。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>命令</h3>
+      <div class="cmd">make run
+
+make lint
+
+make TOP=keyboard TB=tb_keyboard NVBOARD=0 VFLAGS="-cc --exe -j 0 -Wall --trace-fst" run
+
+gtkwave tb_keyboard.fst</div>
+      <p class="role">整链 testbench 要显式 <code>NVBOARD=0</code>，因为 <code>constr/keyboard.nxdc</code> 存在时模板会自动接 NVBoard。</p>
+    </div>
+
+    <div class="card">
+      <h3>NVBoard 手测要点</h3>
+      <ul class="tight">
+        <li><code>make run</code> 打开窗口，左半边是板子，右半边画着键盘。</li>
+        <li>用物理键盘敲，先点一下窗口获得焦点；画出来的键盘不响应鼠标。</li>
+        <li>点进串口终端会抢走键盘事件，PS/2 不再响应，点别处恢复。</li>
+        <li>按住不放时 SDL 会重复送按下事件，键盘也就重复发通码，正好验证"只算一次"。</li>
+        <li><code>BTNC</code> 复位；<code>main.cpp</code> 启动时已自动复位 16 拍。</li>
+        <li>LED0 是 <code>ready</code>，LED1 是 <code>overflow</code>，正常操作应一直灭。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="accept">
+    <div class="section-head">
+      <div class="eyebrow">07 / Acceptance</div>
+      <h2>验收对照</h2>
+      <p>题目要求逐条落到具体信号和模块上，整链 testbench 与 NVBoard 手测都已覆盖。</p>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>验收要求</th><th>实现位置</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr><td>低两位显示当前按键键码</td><td><code>key_ctrl.code</code> 到 <code>display</code></td><td>完成</td></tr>
+          <tr><td>中间两位显示对应 ASCII</td><td><code>scancode2ascii</code> 到 <code>display</code></td><td>完成</td></tr>
+          <tr><td>高两位显示按键总次数</td><td><code>key_ctrl.count</code> 经 <code>bin2bcd</code></td><td>完成</td></tr>
+          <tr><td>松开时低四位全灭</td><td><code>show</code> 门控低四位</td><td>完成</td></tr>
+          <tr><td>按住不放只算一次</td><td>重复帧判据 <code>show &amp;&amp; cur_byte == code</code></td><td>完成</td></tr>
+          <tr><td>只考虑顺序按下和放开</td><td>单键状态记录 <code>code</code> 与 <code>show</code></td><td>完成</td></tr>
+          <tr><td>只需字符和数字键</td><td>查找表覆盖 0–9 与 A–Z</td><td>完成</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note"><strong>设计取舍：</strong>没有 Shift 时字母按小写 ASCII 显示；Shift 这类未收录键仍占一次计数但中间两位熄灭。选做的组合键与大写字母留待后续。</div>
+  </section>
+
+  <footer class="footer">
+    <span>位置：npc/lab/7_keyboard</span>
+    <span>相关笔记：17 接收器、18 整链与验收</span>
+    <span>仿真：Verilator 5.052，波形 FST</span>
+  </footer>
+</div>

@@ -1,5 +1,6 @@
 import { getCollection } from "astro:content";
 import { withSiteBase } from "../site.config";
+import { ysyxPages } from "../data/ysyx-pages";
 
 export const prerender = true;
 
@@ -17,6 +18,10 @@ export async function GET() {
     ...projects.map(({ id, data }) => ({
       title: data.title, description: data.description, tags: [...data.tags, ...data.stack],
       section: "项目", href: withSiteBase("projects/" + id + "/"), date: data.date.valueOf()
+    })),
+    ...ysyxPages.map((page) => ({
+      title: page.title, description: page.groupTitle + " · 一生一芯专题网页", tags: ["一生一芯", page.group],
+      section: "网页", href: withSiteBase("ysyx-pages/" + page.group + "/" + encodeURIComponent(page.file)), date: 0
     })),
     ...resources.map(({ data }) => ({
       title: data.title, description: data.description, tags: data.tags,

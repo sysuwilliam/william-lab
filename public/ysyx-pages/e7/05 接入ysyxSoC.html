@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="ysyxSoC 架构详解：CPU SimpleBus、Memory Bridge、AXI4、AXI4ToAPB、APB XBar 与 UART/SPI/Flash/PSRAM 地址空间。">
+<title>NPC 接入 ysyxSoC</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · 接入 SoC</p>
+    <h1>从 NPC 到 SoC<br><span class="thin">SimpleBus 接上真实设备</span></h1>
+    <p class="lead">NPC 不再自带内存。SimpleBus 先经过 <strong>Memory Bridge</strong> 变成 AXI4，再经过 <strong>AXI4ToAPB</strong> 变成 APB，最后由 <strong>APBFanout</strong> 分发到 UART、SPI/Flash、PSRAM。这一页把完整拓扑、地址空间、桥的状态机和接入步骤画在一起。</p>
+    <ul class="facts">
+      <li><span class="val">3 buses</span><span class="lab">SimpleBus / AXI4 / APB</span></li>
+      <li><span class="val">2 bridges</span><span class="lab">MemBridge / AXI4ToAPB</span></li>
+      <li><span class="val">4 devices</span><span class="lab">UART / SPI+Flash / PSRAM / GPIO</span></li>
+      <li><span class="val">0x8000_0000</span><span class="lab">PSRAM 基址</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#overview">01 全景</a>
+    <a href="#map">02 地址空间</a>
+    <a href="#cpuif">03 CPU 接口</a>
+    <a href="#bridge">04 Memory Bridge</a>
+    <a href="#axi2apb">05 AXI 与 APB</a>
+    <a href="#devices">06 设备</a>
+    <a href="#clock">07 时钟与复位</a>
+    <a href="#walk">08 一次访存</a>
+    <a href="#steps">09 接入步骤</a>
+    <a href="#pitfalls">10 常见坑</a>
+  </nav>
+
+  <section class="section" id="overview">
+    <p class="kicker">01 / 全景</p>
+    <h2>一条访存请求要穿过三层总线</h2>
+    <p class="section-intro">CPU 只会说 SimpleBus；SoC 的主干是 AXI4；大多数慢速设备只会说 APB。三层的职责很分明：<strong>SimpleBus 负责 CPU 侧的请求/响应</strong>，<strong>AXI4 负责 SoC 内部的高性能搬运</strong>，<strong>APB 负责低成本设备寄存器</strong>。两个桥把协议、位宽、时钟域接起来。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1180 1240" role="img" aria-label="ysyxSoC 完整架构：CPU 的 IFU/LSU 经 SimpleBus 到 MemBridge，再经 AXI4 Xbar 和 AXI4ToAPB 到 APBFanout，最后到 UART、SPI/Flash、PSRAM 和 GPIO">
+          <text x="20" y="24" class="d-label">solid: main data path · dashed: optional / homework</text>
+
+          <rect x="300" y="30" width="580" height="160" rx="16" class="d-box am"></rect>
+          <text x="320" y="58" class="d-title">CPU  (ysyx_&lt;8位学号&gt;)</text>
+          <rect x="330" y="80" width="240" height="90" rx="10" class="d-box"></rect>
+          <text x="350" y="108" class="d-title">IFU</text>
+          <text x="350" y="130" class="d-small">fetch</text>
+          <text x="350" y="150" class="d-small">SimpleBus master</text>
+          <rect x="610" y="80" width="240" height="90" rx="10" class="d-box"></rect>
+          <text x="630" y="108" class="d-title">LSU</text>
+          <text x="630" y="130" class="d-small">load / store</text>
+          <text x="630" y="150" class="d-small">SimpleBus master</text>
+
+          <line x1="450" y1="190" x2="450" y2="240" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="462" y="210" class="d-small">SimpleBus IFU</text>
+          <text x="462" y="228" class="d-small">reqValid / addr / respValid / rdata</text>
+          <line x1="730" y1="190" x2="730" y2="240" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="742" y="210" class="d-small">SimpleBus LSU</text>
+          <text x="742" y="228" class="d-small">size / wen / wdata / wmask</text>
+
+          <rect x="300" y="240" width="580" height="160" rx="16" class="d-box hw"></rect>
+          <text x="320" y="268" class="d-title">MemBridge  (SimpleBus -&gt; AXI4)</text>
+          <rect x="330" y="288" width="250" height="82" rx="9" class="d-box"></rect>
+          <text x="348" y="314" class="d-title">IFU FSM</text>
+          <text x="348" y="336" class="d-small">idle -&gt; waitARready -&gt; waitRvalid</text>
+          <text x="348" y="354" class="d-small">fetch = AR/R</text>
+          <rect x="610" y="288" width="250" height="82" rx="9" class="d-box"></rect>
+          <text x="628" y="314" class="d-title">LSU FSM</text>
+          <text x="628" y="336" class="d-small">load: AR/R</text>
+          <text x="628" y="354" class="d-small">store: AW/W/B</text>
+          <text x="320" y="392" class="d-small">one AXI master; AR arbitration gives load priority</text>
+
+          <line x1="590" y1="400" x2="590" y2="450" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="602" y="420" class="d-small">AXI4: AR/R (read), AW/W/B (write)</text>
+
+          <rect x="300" y="450" width="580" height="180" rx="16" class="d-box sim"></rect>
+          <text x="320" y="478" class="d-title">AXI4 backbone</text>
+          <rect x="320" y="500" width="150" height="82" rx="9" class="d-box"></rect>
+          <text x="336" y="526" class="d-title">CDC</text>
+          <text x="336" y="548" class="d-small">AXI4Rational</text>
+          <text x="336" y="566" class="d-small">optional</text>
+          <rect x="500" y="500" width="150" height="82" rx="9" class="d-box"></rect>
+          <text x="516" y="526" class="d-title">AXI4 Xbar</text>
+          <text x="516" y="548" class="d-small">one master</text>
+          <text x="516" y="566" class="d-small">one slave here</text>
+          <rect x="680" y="500" width="170" height="82" rx="9" class="d-box"></rect>
+          <text x="696" y="526" class="d-title">AXI4ToAPB</text>
+          <text x="696" y="548" class="d-small">idle/buf/inflight</text>
+          <text x="696" y="566" class="d-small">no burst, 4-byte</text>
+          <line x1="470" y1="541" x2="500" y2="541" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <line x1="650" y1="541" x2="680" y2="541" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="320" y="612" class="d-small">AXI4 -&gt; APB: one outstanding, len = 0, size &lt;= 4</text>
+
+          <line x1="590" y1="630" x2="590" y2="690" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="602" y="650" class="d-small">APB: psel/penable/pwrite/paddr/pwdata/pstrb</text>
+          <text x="602" y="668" class="d-small">pready/prdata back</text>
+
+          <rect x="30" y="690" width="1090" height="110" rx="16" class="d-box"></rect>
+          <text x="50" y="718" class="d-title">APBFanout  (APB XBar)</text>
+          <text x="50" y="742" class="d-small">decode paddr; select one device; mux pready / prdata</text>
+          <text x="50" y="766" class="d-small">UART / SPI / PSRAM / MyGPIO</text>
+
+          <line x1="155" y1="800" x2="155" y2="850" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <line x1="425" y1="800" x2="425" y2="850" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <line x1="695" y1="800" x2="695" y2="850" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <line x1="965" y1="800" x2="965" y2="850" class="d-arrow-gray" marker-end="url(#arrow-gray)"></line>
+          <text x="120" y="828" class="d-small">0x1000_0000</text>
+          <text x="380" y="820" class="d-small">0x1000_1000</text>
+          <text x="380" y="836" class="d-small">0x3000_0000</text>
+          <text x="660" y="828" class="d-small">0x8000_0000</text>
+          <text x="930" y="828" class="d-small">0x2000_1000</text>
+
+          <rect x="30" y="850" width="250" height="150" rx="12" class="d-box"></rect>
+          <text x="50" y="878" class="d-title">UART16550</text>
+          <text x="50" y="900" class="d-small">0x1000_0000 - 0x1000_0fff</text>
+          <text x="50" y="926" class="d-label">THR/RBR, LSR</text>
+          <text x="50" y="950" class="d-small">putch / getch</text>
+          <text x="50" y="974" class="d-small">APB slave</text>
+
+          <rect x="300" y="850" width="250" height="150" rx="12" class="d-box"></rect>
+          <text x="320" y="878" class="d-title">SPI master</text>
+          <text x="320" y="900" class="d-small">0x1000_1000 - 0x1000_1fff</text>
+          <text x="320" y="926" class="d-label">Flash XIP</text>
+          <text x="320" y="948" class="d-small">0x3000_0000 - 0x3fff_ffff</text>
+          <text x="320" y="974" class="d-small">APB registers + SPI pins</text>
+
+          <rect x="570" y="850" width="250" height="150" rx="12" class="d-box"></rect>
+          <text x="590" y="878" class="d-title">PSRAM controller</text>
+          <text x="590" y="900" class="d-small">0x8000_0000 - 0x807f_ffff</text>
+          <text x="590" y="926" class="d-label">main memory</text>
+          <text x="590" y="950" class="d-small">APB -&gt; PSRAM NMI</text>
+          <text x="590" y="974" class="d-small">QSPI / PSRAM chip</text>
+
+          <rect x="840" y="850" width="250" height="150" rx="12" class="d-box old"></rect>
+          <text x="860" y="878" class="d-title">MyGPIO</text>
+          <text x="860" y="900" class="d-small">0x2000_1000 - 0x2000_100f</text>
+          <text x="860" y="926" class="d-label">homework</text>
+          <text x="860" y="950" class="d-small">optional; not in the handout list</text>
+          <text x="860" y="974" class="d-small">APB slave</text>
+
+          <line x1="155" y1="1000" x2="155" y2="1040" class="d-arrow-gray" marker-end="url(#arrow-gray)"></line>
+          <line x1="425" y1="1000" x2="425" y2="1040" class="d-arrow-gray" marker-end="url(#arrow-gray)"></line>
+          <line x1="695" y1="1000" x2="695" y2="1040" class="d-arrow-gray" marker-end="url(#arrow-gray)"></line>
+          <line x1="965" y1="1000" x2="965" y2="1040" class="d-arrow-gray" marker-end="url(#arrow-gray)"></line>
+
+          <rect x="30" y="1040" width="250" height="100" rx="10" class="d-box"></rect>
+          <text x="50" y="1068" class="d-title">UART pins</text>
+          <text x="50" y="1090" class="d-small">uart0_rx / uart0_tx</text>
+          <text x="50" y="1114" class="d-small">serial terminal</text>
+
+          <rect x="300" y="1040" width="250" height="100" rx="10" class="d-box"></rect>
+          <text x="320" y="1068" class="d-title">Flash chip</text>
+          <text x="320" y="1090" class="d-small">SPI slave</text>
+          <text x="320" y="1114" class="d-small">spi_sck/ss/mosi/miso</text>
+
+          <rect x="570" y="1040" width="250" height="100" rx="10" class="d-box"></rect>
+          <text x="590" y="1068" class="d-title">PSRAM chip</text>
+          <text x="590" y="1090" class="d-small">QSPI / PSRAM</text>
+          <text x="590" y="1114" class="d-small">psram_sck/nss/io</text>
+
+          <rect x="840" y="1040" width="250" height="100" rx="10" class="d-box"></rect>
+          <text x="860" y="1068" class="d-title">GPIO pins</text>
+          <text x="860" y="1090" class="d-small">mygpio_in / out / seg</text>
+          <text x="860" y="1114" class="d-small">homework</text>
+
+          <text x="30" y="1190" class="d-small">SimpleBus: CPU-local request/response</text>
+          <text x="30" y="1212" class="d-small">AXI4: SoC backbone, separate read/write channels</text>
+          <text x="30" y="1234" class="d-small">APB: low-cost device registers, setup + access</text>
+        </svg>
+      </div>
+      <figcaption>完整数据通路：CPU 的 IFU/LSU 用 SimpleBus 进入 MemBridge；MemBridge 把请求翻译成 AXI4；AXI4ToAPB 再翻译成 APB；APBFanout 按地址把请求送到 UART、SPI/Flash、PSRAM 或 MyGPIO。CDC 在 CPU 时钟和 SoC 时钟之间做同步；虚线表示可选或讲义未列的设备。</figcaption>
+    </figure>
+
+    <div class="grid3">
+      <div class="card">
+        <p class="tag">SimpleBus</p>
+        <h3>CPU 只看这一层</h3>
+        <p>reqValid/addr/wen/wdata/wmask/size 出去，respValid/rdata 回来。CPU 不需要知道 AXI 的五组通道。</p>
+      </div>
+      <div class="card">
+        <p class="tag blue">AXI4</p>
+        <h3>SoC 的主干</h3>
+        <p>读写通道分开：AR/R 读，AW/W/B 写；可以 burst、可以多 outstanding。MemBridge 只用到最简单的单拍事务。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">APB</p>
+        <h3>设备的低成本接口</h3>
+        <p>只有 psel/penable/pwrite/paddr/pwdata/pstrb/pready/prdata。AXI4ToAPB 把 AXI 事务拆成 APB 的 setup + access 两相。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="map">
+    <p class="kicker">02 / 地址空间</p>
+    <h2>每个设备占一个窗口</h2>
+    <p class="section-intro">CPU 发出的地址先经过 AXI4ToAPB，再由 APBFanout 按 <code>paddr</code> 选择设备。地址窗口是软硬件约定：UART、SPI、Flash、PSRAM 各有自己的区间，没命中的地址落在 Reserve。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>区域</th><th>起始</th><th>结束</th><th>设备</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>UART16550</td><td><code>0x1000_0000</code></td><td><code>0x1000_0fff</code></td><td>APBUart16550</td><td>THR/RBR、LSR 等 16550 寄存器；putch/getch</td></tr>
+          <tr><td>SPI master</td><td><code>0x1000_1000</code></td><td><code>0x1000_1fff</code></td><td>APBSPI</td><td>SPI 控制寄存器；外接 Flash 的 SCK/SS/MOSI/MISO</td></tr>
+          <tr><td>Flash XIP</td><td><code>0x3000_0000</code></td><td><code>0x3fff_ffff</code></td><td>APBSPI + flash</td><td>从 Flash 直接读；由 SPI master 代发读命令</td></tr>
+          <tr><td>PSRAM</td><td><code>0x8000_0000</code></td><td><code>0x807f_ffff</code></td><td>APBPSRAM</td><td>主存；程序、栈、堆都在这里</td></tr>
+          <tr><td>MyGPIO</td><td><code>0x2000_1000</code></td><td><code>0x2000_100f</code></td><td>APB4MyGPIO</td><td>homework 设备；讲义列表里没写，ready-to-run 里有</td></tr>
+          <tr><td>Reserve</td><td>其他</td><td>其他</td><td>无</td><td>未映射；不要往这里写</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>窗口大小会随配置变。</strong> 讲义表格给的是学习用的窗口；仓库里 <code>SoC.scala</code> 的 <code>AddressSet</code> 可能更窄（例如 PSRAM 写的是 <code>0x400000</code>，UART 写的是 <code>0x8</code>）。接入时以实际 SoC 的地址译码和讲义为准，不要把“窗口大小”硬编码进 CPU。
+    </div>
+
+    <p class="section-intro">NPC 原来的内存基址就是 <code>0x8000_0000</code>，接入 SoC 之后，这个地址不再指向 C++ 的 <code>pmem</code>，而是指向 SoC 里的 PSRAM。程序镜像、栈、堆都在 PSRAM 里；取指和数据访存都要经过 PSRAM 控制器。</p>
+  </section>
+
+  <section class="section" id="cpuif">
+    <p class="kicker">03 / CPU 接口</p>
+    <h2>CPU 只需要暴露 SimpleBus</h2>
+    <p class="section-intro">SoC 不要求 CPU 会 AXI。CPU 顶层按 <code>ready-to-run/minirv/cpu-interface.md</code> 的命名暴露两组 SimpleBus 端口；MemBridge 会替你接 AXI。</p>
+
+    <pre><code>module ysyx_xxxxxxxx (
+    input  wire        clock,
+    input  wire        reset,
+    output wire        io_ifu_reqValid,
+    output wire [31:0] io_ifu_addr,
+    input  wire        io_ifu_respValid,
+    input  wire [31:0] io_ifu_rdata,
+    output wire        io_lsu_reqValid,
+    output wire [31:0] io_lsu_addr,
+    output wire [1:0]  io_lsu_size,
+    output wire        io_lsu_wen,
+    output wire [31:0] io_lsu_wdata,
+    output wire [3:0]  io_lsu_wmask,
+    input  wire        io_lsu_respValid,
+    input  wire [31:0] io_lsu_rdata
+);
+</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>SoC 端口</th><th>方向</th><th>当前 NPC 信号</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>io_ifu_reqValid</code></td><td>CPU 输出</td><td><code>ifu_reqValid</code></td><td>取指请求，只拉高一拍</td></tr>
+          <tr><td><code>io_ifu_addr</code></td><td>CPU 输出</td><td><code>ifu_addr</code> / <code>pc</code></td><td>取指地址</td></tr>
+          <tr><td><code>io_ifu_respValid</code></td><td>CPU 输入</td><td><code>ifu_respValid</code></td><td>取指响应有效</td></tr>
+          <tr><td><code>io_ifu_rdata</code></td><td>CPU 输入</td><td><code>ifu_rdata</code></td><td>取指数据</td></tr>
+          <tr><td><code>io_lsu_reqValid</code></td><td>CPU 输出</td><td><code>lsu_reqValid</code></td><td>数据请求，只拉高一拍</td></tr>
+          <tr><td><code>io_lsu_addr</code></td><td>CPU 输出</td><td><code>mem_addr</code></td><td>数据地址</td></tr>
+          <tr><td><code>io_lsu_size</code></td><td>CPU 输出</td><td><code>mem_size</code>（需要换编码）</td><td>访问宽度</td></tr>
+          <tr><td><code>io_lsu_wen</code></td><td>CPU 输出</td><td><code>mem_we</code></td><td>1 表示 store</td></tr>
+          <tr><td><code>io_lsu_wdata</code></td><td>CPU 输出</td><td><code>mem_wdata</code></td><td>写数据</td></tr>
+          <tr><td><code>io_lsu_wmask</code></td><td>CPU 输出</td><td><code>mem_be</code></td><td>4 位字节写掩码</td></tr>
+          <tr><td><code>io_lsu_respValid</code></td><td>CPU 输入</td><td><code>lsu_respValid</code></td><td>读完成或写完成</td></tr>
+          <tr><td><code>io_lsu_rdata</code></td><td>CPU 输入</td><td><code>lsu_rdata</code></td><td>读数据</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>size 编码是第一个坑</h3>
+    <p class="section-intro">当前 LSU 的 <code>mem_size</code> 是项目自定义编码：<code>2'b00</code> 表示字（4 字节），<code>2'b01</code> 表示字节（1 字节）。SoC 的 <code>io_lsu_size</code> 走 AXI 的 <code>arsize/awsize</code> 语义：<code>2'b10</code> 才是 4 字节，<code>2'b00</code> 是 1 字节。接到 SoC 前要换一下：</p>
+
+    <pre><code>assign io_lsu_size = (mem_size == 2&#x27;b00) ? 2&#x27;b10 : 2&#x27;b00;
+</code></pre>
+
+    <p class="section-intro">如果这里直接接 <code>mem_size</code>，字访问会被当成 1 字节，PSRAM/Flash 读回来的数据只有最低字节，程序立刻跑飞。</p>
+
+    <div class="note">
+      <strong>还要拆掉内部存储器模型。</strong> 现在 NPC 顶层自带 <code>ifu_rdata_r</code> 和 <code>lsu_rdata_r</code> 的仿真模型；接 SoC 后，<code>io_ifu_rdata/respValid</code> 和 <code>io_lsu_rdata/respValid</code> 由 SoC 的 MemBridge 驱动，CPU 不能再自己产生。把内部 <code>pmem_read</code>/<code>pmem_write</code> 和存储器 always 块去掉，只保留端口。
+    </div>
+  </section>
+
+  <section class="section" id="bridge">
+    <p class="kicker">04 / Memory Bridge</p>
+    <h2>SimpleBus 到 AXI4 的翻译官</h2>
+    <p class="section-intro"><code>MemBridge</code> 不是一个存储器，而是一个协议桥。它有两个独立的请求通道：IFU 取指和 LSU 数据；它共享一个 AXI master，把 SimpleBus 的 <code>reqValid/respValid</code> 翻译成 AXI 的 AR/R（读）和 AW/W/B（写）。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>通道</th><th>状态序列</th><th>完成条件</th><th>回给 CPU</th></tr></thead>
+        <tbody>
+          <tr><td>IFU 取指</td><td>idle → waitARready → waitRvalid → idle</td><td><code>ar.ready</code>，然后 <code>r.valid</code></td><td><code>ifu.rdata</code>，<code>ifu.respValid</code> 只在 IFU 的 R 返回时拉高</td></tr>
+          <tr><td>LSU load</td><td>idle → waitARready → waitRvalid → idle</td><td><code>ar.ready</code>，然后 <code>r.valid</code></td><td><code>lsu.rdata</code> 来自 R，<code>lsu.respValid</code> 在 R 返回时拉高</td></tr>
+          <tr><td>LSU store</td><td>idle → waitAWready / waitWready / waitAWready2 → waitBvalid → idle</td><td><code>aw.ready</code> 和 <code>w.ready</code>，然后 <code>b.valid</code></td><td><code>lsu.respValid</code> 在 B 返回时拉高；<code>rdata</code> 无关</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 520" role="img" aria-label="MemBridge 三条状态序列：IFU 和 LSU load 走 AR/R，LSU store 走 AW/W/B">
+          <text x="20" y="30" class="d-label">IFU</text>
+          <rect x="60" y="40" width="150" height="60" rx="9" class="d-box"></rect>
+          <text x="80" y="76" class="d-title">idle</text>
+          <rect x="340" y="40" width="170" height="60" rx="9" class="d-box"></rect>
+          <text x="360" y="76" class="d-title">waitARready</text>
+          <rect x="640" y="40" width="170" height="60" rx="9" class="d-box"></rect>
+          <text x="660" y="76" class="d-title">waitRvalid</text>
+          <line x1="210" y1="70" x2="340" y2="70" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="225" y="58" class="d-small">!ar.ready</text>
+          <line x1="510" y1="70" x2="640" y2="70" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="525" y="58" class="d-small">ar.ready</text>
+          <path d="M725,100 L725,120 L135,120 L135,100" class="d-arrow-gray" marker-end="url(#arrow-gray)"></path>
+          <text x="400" y="138" class="d-small">r.valid → idle</text>
+
+          <text x="20" y="190" class="d-label">LSU load</text>
+          <rect x="60" y="200" width="150" height="60" rx="9" class="d-box"></rect>
+          <text x="80" y="236" class="d-title">idle</text>
+          <rect x="340" y="200" width="170" height="60" rx="9" class="d-box"></rect>
+          <text x="360" y="236" class="d-title">waitARready</text>
+          <rect x="640" y="200" width="170" height="60" rx="9" class="d-box"></rect>
+          <text x="660" y="236" class="d-title">waitRvalid</text>
+          <line x1="210" y1="230" x2="340" y2="230" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="225" y="218" class="d-small">!ar.ready</text>
+          <line x1="510" y1="230" x2="640" y2="230" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="525" y="218" class="d-small">ar.ready</text>
+          <path d="M725,260 L725,280 L135,280 L135,260" class="d-arrow-gray" marker-end="url(#arrow-gray)"></path>
+          <text x="400" y="298" class="d-small">r.valid → idle</text>
+
+          <text x="20" y="370" class="d-label">LSU store</text>
+          <rect x="60" y="380" width="150" height="60" rx="9" class="d-box"></rect>
+          <text x="80" y="416" class="d-title">idle</text>
+          <rect x="340" y="380" width="220" height="60" rx="9" class="d-box"></rect>
+          <text x="360" y="416" class="d-title">AW/W handshake</text>
+          <rect x="690" y="380" width="170" height="60" rx="9" class="d-box"></rect>
+          <text x="710" y="416" class="d-title">waitBvalid</text>
+          <line x1="210" y1="410" x2="340" y2="410" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="225" y="398" class="d-small">reqValid &amp; wen</text>
+          <line x1="560" y1="410" x2="690" y2="410" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="575" y="398" class="d-small">aw.ready &amp; w.ready</text>
+          <path d="M775,440 L775,460 L135,460 L135,440" class="d-arrow-gray" marker-end="url(#arrow-gray)"></path>
+          <text x="400" y="478" class="d-small">b.valid → idle</text>
+
+          <text x="20" y="510" class="d-small">IFU 与 LSU 共享 AR；LSU load 有优先级，取指可能被 load 挡在后面。</text>
+        </svg>
+      </div>
+      <figcaption>三条路径共用一个 AXI master。读走 AR/R，写走 AW/W/B；LSU 的 respValid 对 load 来自 R，对 store 来自 B。</figcaption>
+    </figure>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">IFU 的 rdata 保持</p>
+        <h3>指令不能在路上变</h3>
+        <p>MemBridge 在 IFU 的 R 返回时用 <code>RegEnable</code> 把 <code>rdata</code> 保持住，<code>ifu.respValid</code> 只在 <code>instReturn</code> 那一拍拉高。否则 CPU 在等待期间可能看到被后面数据事务覆盖的指令。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">LSU 的 respValid</p>
+        <h3>load 和 store 的回信不同</h3>
+        <p>load 等 <code>r.valid</code>；store 等 <code>b.valid</code>。如果 CPU 在 store 时等 R，会永远等不到；如果在 load 时等 B，也会错。协议里“写完成”和“读数据有效”必须分开看。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="axi2apb">
+    <p class="kicker">05 / AXI 与 APB</p>
+    <h2>高性能主干如何接慢速设备</h2>
+    <p class="section-intro">AXI4 有独立的读写通道，适合高带宽；APB 只有两相，适合寄存器型设备。AXI4ToAPB 把一条 AXI 事务串行化成 APB 的 setup + access，并等待 <code>pready</code>。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>阶段</th><th>AXI4 侧</th><th>APB 侧</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>读地址</td><td>AR：<code>araddr/arvalid/arready/arsize/arlen/arburst</code></td><td>—</td><td>MemBridge 只用 <code>len=0</code>、<code>size&lt;=4</code> 的单拍事务</td></tr>
+          <tr><td>读数据</td><td>R：<code>rdata/rvalid/rready/rresp/rlast</code></td><td><code>psel=1, penable=0</code> 然后 <code>penable=1</code></td><td>APB access 阶段等 <code>pready</code>，<code>prdata</code> 有效</td></tr>
+          <tr><td>写地址/数据</td><td>AW + W：<code>awaddr/awvalid/awready</code>，<code>wdata/wstrb/wvalid/wready</code></td><td><code>psel/penable/pwrite/paddr/pwdata/pstrb</code></td><td><code>pstrb</code> 就是字节写掩码</td></tr>
+          <tr><td>写响应</td><td>B：<code>bvalid/bready/bresp</code></td><td><code>pready</code></td><td>APB 完成后回 B，MemBridge 再把 <code>lsu.respValid</code> 拉高</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>AXI4ToAPB 不做 burst。</strong> 它一次只处理一条事务，长度必须是 0，size 不超过 4 字节。MemBridge 也是这么用的：每次取指/load/store 都是单拍 AXI 事务。所以这条 SoC 的 AXI 只是“能通”，不是高性能流水。
+    </div>
+
+    <p class="section-intro">APBFanout 是 APB 侧的地址译码器。它看 <code>paddr</code>，把 <code>psel/penable/pwrite/paddr/pwdata/pstrb</code> 送到选中的设备，再把该设备的 <code>pready/prdata</code> 选回来。UART、SPI、PSRAM、MyGPIO 各占一个输出。</p>
+  </section>
+
+  <section class="section" id="devices">
+    <p class="kicker">06 / 设备</p>
+    <h2>四个窗口，四种性格</h2>
+    <p class="section-intro">这些设备不是 CPU 内部的行为模型，而是真正的 APB 控制器加外部引脚/芯片。CPU 通过读写它们的寄存器来使用它们。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>设备</th><th>APB 窗口</th><th>外部接口</th><th>典型用途</th></tr></thead>
+        <tbody>
+          <tr><td>UART16550</td><td><code>0x1000_0000</code></td><td><code>uart0_rx</code> / <code>uart0_tx</code></td><td>串口输出/输入；<code>putch</code> 轮询 LSR 的 THRE，<code>getch</code> 看 DR</td></tr>
+          <tr><td>SPI master</td><td><code>0x1000_1000</code></td><td><code>spi_sck/ss/mosi/miso</code></td><td>SPI 控制寄存器；Flash XIP 窗口 <code>0x3000_0000</code></td></tr>
+          <tr><td>PSRAM controller</td><td><code>0x8000_0000</code></td><td><code>psram_sck/nss/io</code></td><td>主存；取指、数据、栈、堆都走它</td></tr>
+          <tr><td>MyGPIO</td><td><code>0x2000_1000</code></td><td><code>mygpio_in/out/seg</code></td><td>homework 设备；讲义没列，ready-to-run 里有</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">UART</p>
+        <h3>8 位寄存器，32 位 APB</h3>
+        <p>UART 的寄存器是 8 位的，APB 是 32 位的。<code>uart_top_apb</code> 用 <code>paddr[1:0]</code> 从 <code>pwdata</code> 里选一个字节写入，读回时把 8 位复制成 32 位。所以 <code>sb</code> 到 UART 地址是正确用法。</p>
+      </div>
+      <div class="card">
+        <p class="tag blue">SPI + Flash</p>
+        <h3>控制寄存器和 XIP 共用一个 master</h3>
+        <p><code>0x1000_1000</code> 是 SPI 控制寄存器；<code>0x3000_0000</code> 是 Flash XIP 窗口。读 XIP 地址时，<code>spi_top_apb</code> 会把地址转成 SPI Flash 读命令；写 XIP 地址通常没有意义。</p>
+      </div>
+    </div>
+
+    <div class="note">
+      <strong>PSRAM 是主存，不是“设备寄存器”。</strong> CPU 的取指和数据都落在 <code>0x8000_0000</code> 的 PSRAM 窗口。SoC 里的 PSRAM 控制器把 APB 请求转成 PSRAM 的 NMI 事务，再由 PSRAM 芯片完成读写；这个延迟远大于 DPI-C 的 0 拍，CPU 必须靠 <code>respValid</code> 等。
+    </div>
+  </section>
+
+  <section class="section" id="clock">
+    <p class="kicker">07 / 时钟与复位</p>
+    <h2>CPU 和 SoC 可能不在同一个时钟域</h2>
+    <p class="section-intro">SoC 顶层有 <code>clock</code>、<code>reset</code> 和 <code>cpuClock</code>：CPU 跑在 <code>cpuClock</code>，设备和 AXI 主干跑在 <code>clock</code>。两者之间用 <code>AXI4RationalCrossing</code> 做跨时钟域；复位也有同步器。</p>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">时钟</p>
+        <h3>cpuClock vs clock</h3>
+        <p>CPU 只看到自己的 <code>clock</code> 端口；SoC 内部把它接到 <code>cpuClock</code>。如果两个时钟相同，可以直接同源；如果不同，CDC 会带来额外延迟，不能假设固定拍数。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">复位</p>
+        <h3>高有效，内部同步</h3>
+        <p>CPU 接口的 <code>reset</code> 是高有效；SoC 内部会做复位同步再送给 CPU。CPU 里不要自己造异步复位，按接口规范用同步复位即可。</p>
+      </div>
+    </div>
+
+    <p class="section-intro">接 SoC 之后，所有访存的延迟都变得不可预测：CDC、AXI 仲裁、APB 两相、PSRAM/Flash 本身都可能加拍。CPU 的 IFU/LSU 必须一直等 <code>respValid</code>，不能沿用“下一拍一定回来”的假设。</p>
+  </section>
+
+  <section class="section" id="walk">
+    <p class="kicker">08 / 一次访存</p>
+    <h2>三个例子，把链路走一遍</h2>
+    <p class="section-intro">把地址和协议层对上，架构图就不再抽象。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>例子</th><th>CPU 侧</th><th>MemBridge</th><th>AXI / APB</th><th>最终设备</th></tr></thead>
+        <tbody>
+          <tr><td>取指 <code>0x8000_0000</code></td><td>IFU <code>reqValid=1, addr=0x8000_0000</code></td><td>IFU FSM 发 AR，等 R</td><td>AR/R → AXI4ToAPB → APB read</td><td>PSRAM 返回 32 位指令</td></tr>
+          <tr><td>UART 写 <code>0x1000_0000</code></td><td>LSU <code>reqValid=1, wen=1, wdata=字符, wmask</code></td><td>LSU FSM 发 AW/W，等 B</td><td>AW/W/B → APB write</td><td>UART THR → <code>uart0_tx</code></td></tr>
+          <tr><td>UART 读 <code>0x1000_0005</code></td><td>LSU <code>reqValid=1, wen=0</code></td><td>LSU FSM 发 AR，等 R</td><td>AR/R → APB read</td><td>UART LSR 返回状态</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>一次 UART 写要经过多少拍？</strong> CPU 发出请求后，MemBridge 要等 AR/AW/W 的 ready，AXI4ToAPB 要等 APB 的 setup/access，UART 还要等总线；最后 B 回来，<code>lsu.respValid</code> 才拉高。不要用固定拍数估算，永远等 <code>respValid</code>。
+    </div>
+  </section>
+
+  <section class="section" id="steps">
+    <p class="kicker">09 / 接入步骤</p>
+    <h2>把 NPC 塞进 SoC</h2>
+    <p class="section-intro">思路很简单：把 NPC 包成一个符合 <code>ysyx_&lt;学号&gt;</code> 接口的模块，删掉内部存储器模型，让 SoC 的 MemBridge 来提供 <code>ifu_rdata/respValid</code> 和 <code>lsu_rdata/respValid</code>。</p>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">1</p>
+        <h3>拿 SoC</h3>
+        <p><code>bash init.sh ysyxSoC</code>；<code>ready-to-run/minirv</code> 里已经有生成好的 <code>ElaborateTop.v</code>，也可以 <code>make verilog</code> 自己生成。</p>
+      </div>
+      <div class="card">
+        <p class="tag">2</p>
+        <h3>包 CPU</h3>
+        <p>顶层模块名按 <code>ysyx_8位学号</code>；端口名严格按 <code>cpu-interface.md</code>；<code>clock</code>/<code>reset</code> 高有效。</p>
+      </div>
+      <div class="card">
+        <p class="tag">3</p>
+        <h3>接 SimpleBus</h3>
+        <p>IFU 的 <code>reqValid/addr/respValid/rdata</code>；LSU 再加 <code>size/wen/wdata/wmask</code>。把 <code>mem_size</code> 换成 AXI 的 size 编码。</p>
+      </div>
+      <div class="card">
+        <p class="tag">4</p>
+        <h3>拆内部存储器</h3>
+        <p>去掉 <code>pmem_read/pmem_write</code> 和 <code>ifu_rdata_r/lsu_rdata_r</code> 的仿真模型；SoC 提供响应，CPU 不能再驱动。</p>
+      </div>
+      <div class="card">
+        <p class="tag">5</p>
+        <h3>替换黑盒</h3>
+        <p>把 SoC 里的 <code>ysyx_00000000</code> 黑盒替换成你的 <code>ysyx_8位学号</code>，或者按 ready-to-run 的方式接入。</p>
+      </div>
+      <div class="card">
+        <p class="tag">6</p>
+        <h3>跑 hello</h3>
+        <p>用 <code>hello-minirv-ysyxsoc.bin</code> 启动；UART 输出正常、程序能跑完，说明 SimpleBus、MemBridge、AXI/APB、UART/PSRAM 都通了。</p>
+      </div>
+    </div>
+
+    <pre><code>cd ~/YSYX/ysyx-workbench
+bash init.sh ysyxSoC
+
+cd ysyxSoC
+make verilog
+
+ls ready-to-run/minirv/ElaborateTop.v
+ls ready-to-run/minirv/hello-minirv-ysyxsoc.bin
+</code></pre>
+  </section>
+
+  <section class="section" id="pitfalls">
+    <p class="kicker">10 / 常见坑</p>
+    <h2>症状、原因、第一处检查</h2>
+    <p class="section-intro">接入 SoC 后，问题往往跨了三层总线。先确认是哪一层没有握手成功，再往下查。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>症状</th><th>最可能的原因</th><th>先查什么</th></tr></thead>
+        <tbody>
+          <tr><td>程序跑飞，取指数据只有低字节</td><td><code>size</code> 编码没换</td><td><code>io_lsu_size</code> 是否是 <code>2'b10</code> 表示字</td></tr>
+          <tr><td>SoC 仿真里 CPU 一直等</td><td><code>reqValid</code> 没有拉高，或 <code>respValid</code> 接错通道</td><td>IFU/LSU 的 reqValid 是否一拍脉冲；respValid 是否来自对应通道</td></tr>
+          <tr><td>UART 输出重复/乱码</td><td>store 被拆成多次，或 <code>wmask</code> 位置错</td><td>MemBridge 是否只发一次 AW/W；<code>pstrb</code> 是否是你期待的字节</td></tr>
+          <tr><td>load 数据总是错</td><td>CPU 在 <code>respValid</code> 前采样，或内部 <code>lsu_rdata_r</code> 还在驱动</td><td>内部存储器模型是否删掉；<code>lsu_respValid</code> 时序</td></tr>
+          <tr><td>store 永远不完成</td><td>CPU 等 R，而 store 的完成信号是 B</td><td><code>lsu.respValid</code> 是否在 B 返回时拉高</td></tr>
+          <tr><td>访问某个地址卡死</td><td>地址不在任何设备窗口，落在 Reserve</td><td>地址是否在 UART/SPI/PSRAM/Flash 窗口内</td></tr>
+          <tr><td>PSRAM 读写不对</td><td>把 <code>0x8000_0000</code> 当成旧 <code>pmem</code>；PSRAM 窗口/地址重映射不对</td><td>SoC 的 PSRAM <code>AddressSet</code> 和控制器地址格式</td></tr>
+          <tr><td>CDC 后偶发错</td><td>假设固定延迟，没等 <code>respValid</code></td><td>CPU 是否在 FETCH/DWAIT 一直等响应</td></tr>
+          <tr><td>UART 写寄存器没反应</td><td>APB 写用了整字，UART 只取一个字节</td><td>是否用 <code>sb</code>；<code>paddr[1:0]</code> 是否选中正确 lane</td></tr>
+          <tr><td>Flash 读很慢或不对</td><td>把 XIP 窗口当普通 RAM；SPI 读命令/地址格式不对</td><td>地址是否在 <code>0x3000_0000</code>；SPI master 的 XIP 参数</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <p class="tag">先看四根线</p>
+      <h3>一次访存的最小检查</h3>
+      <ul>
+        <li><code>reqValid</code>：CPU 侧是否只拉高一拍。</li>
+        <li><code>ar/aw</code>：MemBridge 是否把请求送进 AXI。</li>
+        <li><code>r/b</code>：AXI 是否返回了读数据/写响应。</li>
+        <li><code>respValid</code>：CPU 是否在正确的通道看到响应。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>参考：<code>ysyxSoC/src/SoC.scala</code>、<code>src/CPU.scala</code>、<code>src/amba/MemBridge.scala</code>、<code>src/amba/AXI4ToAPB.scala</code>、<code>src/device/*</code>、<code>ready-to-run/minirv/cpu-interface.md</code>、<code>ready-to-run/minirv/ElaborateTop.v</code>。</p>
+    <p>ysyxSoC 是学习用 SoC，与最终流片 SoC 仍有差异；通过 ysyxSoC 的测试可以提前暴露一部分问题，但不代表流片 SoC 也一定通过。</p>
+  </footer>
+</main>
+</body>
+</html>

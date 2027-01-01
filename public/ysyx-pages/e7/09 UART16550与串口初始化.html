@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="UART16550 的 8N1 帧、除数计算、寄存器、初始化与 putch：在 ysyxSoC 上正确输出字符。">
+<title>UART16550 与串口初始化</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
+.stage-flow { display: flex; align-items: stretch; gap: 0; margin-top: 20px; flex-wrap: wrap; }
+.stage { flex: 1 1 0; min-width: 150px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 14px 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.stage:hover { transform: translateY(-1px); }
+.stage.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+.stage .tag { margin-bottom: 4px; }
+.stage h3 { margin: 0 0 4px; font-size: 1rem; }
+.stage p { margin: 0; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+.flow-arrow { display: flex; align-items: center; justify-content: center; padding: 0 6px; color: var(--muted); font-family: var(--mono); font-size: .64rem; white-space: nowrap; }
+.stage-desc { margin-top: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; }
+.trace-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.trace-tabs button, .tl-controls button { font-family: var(--mono); font-size: .78rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.trace-tabs button:hover, .tl-controls button:hover { border-color: var(--accent); color: var(--accent); }
+.trace-tabs button.active { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.tl-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+.tl-controls .ctl-label { font-family: var(--mono); font-size: .74rem; color: var(--muted); margin-right: 4px; }
+.timeline-wrap { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table.tl { border-collapse: collapse; min-width: 980px; font-family: var(--mono); font-size: .7rem; }
+table.tl th, table.tl td { border: 1px solid var(--line); padding: 5px 7px; text-align: center; white-space: nowrap; }
+table.tl th { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); }
+table.tl th.sig, table.tl td.sig { text-align: left; font-family: var(--mono); min-width: 160px; max-width: 220px; color: var(--ink); background: var(--panel); position: sticky; left: 0; z-index: 1; }
+table.tl tr.group td { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); text-align: left; }
+table.tl td.hi { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+table.tl td.lo { color: var(--muted); }
+table.tl td.na { color: var(--line); }
+table.tl td.data { background: var(--warm-soft); color: var(--warm); }
+table.tl td.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.tl th.cur { background: var(--accent); color: var(--panel); }
+#tl-desc { margin-top: 14px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; box-shadow: var(--shadow); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.tl-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.tl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); }
+.tl-legend .hi { background: var(--accent-soft); border-color: var(--accent); }
+.tl-legend .data { background: var(--warm-soft); border-color: var(--warm); }
+.tl-legend .na { background: var(--panel); }
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.rule-grid .card p { margin-bottom: 6px; }
+.rule-grid .card .mini { font-family: var(--mono); font-size: .74rem; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; margin-top: 8px; }
+@media (max-width: 820px) {
+  .stage-flow { gap: 10px; }
+  .flow-arrow { display: none; }
+  .stage { min-width: 100%; }
+  .rule-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · UART16550</p>
+    <h1>串口不是写一个字节<br><span class="thin">UART16550、除数与 THRE</span></h1>
+    <p class="lead">SoC 里的 UART 是真正的 16550，不是之前那个简单行为模型。它要求先设除数、LCR 和 FIFO，再查 <strong>THRE</strong> 才能写字符。这一页把 8N1 帧、除数计算、寄存器、初始化和 <code>putch</code> 串起来。</p>
+    <ul class="facts">
+      <li><span class="val">25 MHz</span><span class="lab">UART 时钟假设</span></li>
+      <li><span class="val">13</span><span class="lab">115200 的除数</span></li>
+      <li><span class="val">16x</span><span class="lab">过采样</span></li>
+      <li><span class="val">8N1</span><span class="lab">8 数据位 / 无校验 / 1 停止位</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#why">01 旧 putch 为什么不行</a>
+    <a href="#frame">02 8N1 帧</a>
+    <a href="#divisor">03 除数</a>
+    <a href="#regs">04 寄存器</a>
+    <a href="#init">05 初始化</a>
+    <a href="#putch">06 putch 与 THRE</a>
+    <a href="#result">07 实测</a>
+    <a href="#cmd">08 命令与坑</a>
+  </nav>
+
+  <section class="section" id="why">
+    <p class="kicker">01 / 旧 putch 为什么不行</p>
+    <h2>地址和状态位都变了</h2>
+    <p class="section-intro">standalone 的 UART 是一个简化的行为模型；ysyxSoC 里的 UART16550 是真正的寄存器设备。之前按模型写的 <code>putch</code> 读错了状态寄存器的地址，永远等不到“可以发送”的位。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>旧简单模型</th><th>UART16550</th></tr></thead>
+        <tbody>
+          <tr><td>状态地址</td><td><code>0x1000_0004</code></td><td><code>0x1000_0005</code>（LSR）</td></tr>
+          <tr><td>“可发送”位</td><td>bit 0</td><td>bit 5（THRE）</td></tr>
+          <tr><td>数据地址</td><td><code>0x1000_0000</code></td><td><code>0x1000_0000</code>（THR）</td></tr>
+          <tr><td>初始化</td><td>不需要</td><td>除数、LCR、FIFO</td></tr>
+          <tr><td>症状</td><td>能打印</td><td>卡在 <code>while</code>，无输出</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="frame">
+    <p class="kicker">02 / 8N1 帧</p>
+    <h2>空闲高，起始低，8 位数据，停止高</h2>
+    <p class="section-intro"><code>8N1</code> 表示 8 位数据、无校验、1 位停止位。没有字符时线是空闲高电平；发送时先拉低一个起始位，再依次发 D0 到 D7，最后拉高一个停止位。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 280" role="img" aria-label="8N1 串口帧：空闲高、起始位低、8 位数据、停止位高；每 bit 16 倍过采样">
+          <text x="60" y="60" class="d-label">idle high</text>
+          <path d="M60,100 L120,100 L120,170 L280,170 L280,100 L360,100 L360,170 L440,170 L440,100 L520,100 L520,170 L600,170 L600,100 L680,100 L680,170 L760,170 L760,100 L920,100 L980,100"
+                class="d-wave"></path>
+          <line x1="120" y1="80" x2="120" y2="190" class="d-grid"></line>
+          <line x1="200" y1="80" x2="200" y2="190" class="d-grid"></line>
+          <line x1="280" y1="80" x2="280" y2="190" class="d-grid"></line>
+          <line x1="360" y1="80" x2="360" y2="190" class="d-grid"></line>
+          <line x1="440" y1="80" x2="440" y2="190" class="d-grid"></line>
+          <line x1="520" y1="80" x2="520" y2="190" class="d-grid"></line>
+          <line x1="600" y1="80" x2="600" y2="190" class="d-grid"></line>
+          <line x1="680" y1="80" x2="680" y2="190" class="d-grid"></line>
+          <line x1="760" y1="80" x2="760" y2="190" class="d-grid"></line>
+          <line x1="840" y1="80" x2="840" y2="190" class="d-grid"></line>
+          <line x1="920" y1="80" x2="920" y2="190" class="d-grid"></line>
+          <text x="150" y="215" class="d-small" text-anchor="middle">start</text>
+          <text x="240" y="215" class="d-small" text-anchor="middle">D0</text>
+          <text x="320" y="215" class="d-small" text-anchor="middle">D1</text>
+          <text x="400" y="215" class="d-small" text-anchor="middle">D2</text>
+          <text x="480" y="215" class="d-small" text-anchor="middle">D3</text>
+          <text x="560" y="215" class="d-small" text-anchor="middle">D4</text>
+          <text x="640" y="215" class="d-small" text-anchor="middle">D5</text>
+          <text x="720" y="215" class="d-small" text-anchor="middle">D6</text>
+          <text x="800" y="215" class="d-small" text-anchor="middle">D7</text>
+          <text x="880" y="215" class="d-small" text-anchor="middle">stop</text>
+          <text x="60" y="245" class="d-small">idle high · start low · data D0..D7 · stop high</text>
+          <text x="60" y="267" class="d-small">each bit is sampled 16 times; 8 of 16 low samples confirm the start bit</text>
+        </svg>
+      </div>
+      <figcaption>8N1 一帧 10 位：1 位起始 + 8 位数据 + 1 位停止。空闲和停止都是高电平；数据低位先发。</figcaption>
+    </figure>
+
+    <div class="note">
+      <strong>过采样的作用。</strong> UART 用 16 倍采样时钟：每个 bit 内采 16 次，起始位要连续 8 次以上为低才确认。这样对噪声和波特率误差更宽容。
+    </div>
+  </section>
+
+  <section class="section" id="divisor">
+    <p class="kicker">03 / 除数</p>
+    <h2>25 MHz、115200，除数写 13</h2>
+    <p class="section-intro">UART 的采样时钟由控制器时钟分频得到。软件要往除数寄存器写一个整数：</p>
+
+    <div class="pre">
+divisor = f_uart / (baud × 16)
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>UART 时钟</th><th>目标波特率</th><th>精确除数</th><th>写入</th><th>采样间隔</th><th>实际波特率</th><th>误差</th></tr></thead>
+        <tbody>
+          <tr><td>25 MHz</td><td>115200</td><td>13.56</td><td>13</td><td>520 ns</td><td>120192</td><td>+4.33%</td></tr>
+          <tr><td>25 MHz</td><td>57600</td><td>27.13</td><td>27</td><td>1080 ns</td><td>57870</td><td>+0.47%</td></tr>
+          <tr><td>50 MHz</td><td>115200</td><td>27.13</td><td>27</td><td>540 ns</td><td>115741</td><td>+0.47%</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="section-intro">所以讲义里的问题的答案是：接收端 25MHz、16 倍过采样、115200 时，除数写 13，每 13/25MHz = 520ns 采样一次；实际波特率 25MHz/(13×16) ≈ 120192，误差 +4.33%。如果改成 57600，除数写 27，采样间隔 1080ns，实际 57870，误差只有 +0.47%，更稳。</p>
+
+    <div class="note">
+      <strong>一个字符要多少周期。</strong> 8N1 一帧 10 位，每位 16 个采样时钟，每个采样 13 个 UART 周期：10×16×13 = 2080 周期/字符。25MHz 下约 83.2 微秒，约 12019 字符/秒。
+    </div>
+  </section>
+
+  <section class="section" id="regs">
+    <p class="kicker">04 / 寄存器</p>
+    <h2>UART16550 的八个字节寄存器</h2>
+    <p class="section-intro">基址 <code>0x1000_0000</code>，偏移 0 到 7。偏移 0 和 1 的含义由 LCR 的 DLAB 位决定。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>偏移</th><th>DLAB=0</th><th>DLAB=1</th><th>关键位</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>RBR / THR</td><td>DLL（除数低字节）</td><td>读数据 / 写数据 / 除数低 8 位</td></tr>
+          <tr><td>1</td><td>IER</td><td>DLM（除数高字节）</td><td>中断使能 / 除数高 8 位</td></tr>
+          <tr><td>2</td><td>IIR / FCR</td><td>—</td><td>FIFO 使能、清 RX/TX、触发级别</td></tr>
+          <tr><td>3</td><td>LCR</td><td>LCR</td><td>bit7 DLAB；bit1:0 字长（11=8 位）；bit2 停止位；bit3 校验</td></tr>
+          <tr><td>4</td><td>MCR</td><td>—</td><td>调制解调器控制</td></tr>
+          <tr><td>5</td><td>LSR</td><td>—</td><td>bit0 DR；bit5 THRE；bit6 TEMT</td></tr>
+          <tr><td>6</td><td>MSR</td><td>—</td><td>调制解调器状态</td></tr>
+          <tr><td>7</td><td>SCR</td><td>—</td><td>暂存寄存器</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">LCR</p>
+        <h3>0x83 与 0x03</h3>
+        <p><code>0x83</code> = DLAB=1 + 8N1，用来写除数；<code>0x03</code> = DLAB=0 + 8N1，恢复正常寄存器映射。顺序不能反。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">FCR</p>
+        <h3>0x07</h3>
+        <p>bit0 使能 FIFO，bit1 清 RX FIFO，bit2 清 TX FIFO。清完就可以开始发字符；THRE 会在 TX FIFO 空时置位。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="init">
+    <p class="kicker">05 / 初始化</p>
+    <h2>在 main 之前配置好串口</h2>
+    <p class="section-intro">AM 的 <code>_trm_init</code> 在调用 <code>main</code> 前运行；把 <code>uart_init</code> 放在这里，保证程序第一次 <code>putch</code> 时除数、字长和 FIFO 已经就绪。</p>
+
+    <div class="stage-flow">
+      <div class="stage">
+        <p class="tag">1</p>
+        <h3>LCR = 0x83</h3>
+        <p>DLAB=1，同时选 8N1。</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="stage">
+        <p class="tag">2</p>
+        <h3>DLL = 13</h3>
+        <p>除数低字节。</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="stage">
+        <p class="tag">3</p>
+        <h3>DLM = 0</h3>
+        <p>除数高字节。</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="stage">
+        <p class="tag">4</p>
+        <h3>LCR = 0x03</h3>
+        <p>清 DLAB，恢复 8N1。</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="stage">
+        <p class="tag warm">5</p>
+        <h3>FCR = 0x07</h3>
+        <p>使能 FIFO，清 RX/TX。</p>
+      </div>
+    </div>
+
+    <pre><code>#if defined(__PLATFORM_YSYXSOC)
+static void uart_init(void) {
+  volatile unsigned char *base = (volatile unsigned char *)0x10000000ul;
+  base[3] = 0x83;
+  base[0] = 13;
+  base[1] = 0;
+  base[3] = 0x03;
+  base[2] = 0x07;
+}
+#endif</code></pre>
+
+    <pre><code>void _trm_init() {
+#if defined(__PLATFORM_YSYXSOC)
+  uart_init();
+#endif
+  int ret = main(mainargs);
+  halt(ret);
+}</code></pre>
+
+    <div class="note">
+      <strong>平台分支。</strong> 这段只在 <code>__PLATFORM_YSYXSOC</code> 下编译；standalone 的 <code>minirv-npc</code> 继续用它原来的简单 UART 模型。宏名只有一个尾下划线。
+    </div>
+  </section>
+
+  <section class="section" id="putch">
+    <p class="kicker">06 / putch 与 THRE</p>
+    <h2>队列没空就等，空了才写 THR</h2>
+    <p class="section-intro">发送字符前先读 LSR 的 bit 5（THRE）。在 RTL 里 <code>lsr5 = (tf_count == 0 && thre_set_en)</code>，也就是 TX FIFO 为空时置位。等它变 1，再把字符写进 THR（偏移 0）。</p>
+
+    <pre><code>void putch(char ch) {
+#if defined(__PLATFORM_YSYXSOC)
+  volatile unsigned char *base = (volatile unsigned char *)0x10000000ul;
+  while ((base[5] &amp; 0x20) == 0) {
+  }
+  base[0] = ch;
+#else
+  volatile unsigned int *status = (volatile unsigned int *)0x10000004ul;
+  volatile char *data = (volatile char *)0x10000000ul;
+  while ((*status &amp; 1) == 0) {
+  }
+  *data = ch;
+#endif
+}</code></pre>
+
+    <div class="note">
+      <strong>“未满” versus “空”。</strong> THRE 严格表示 TX FIFO 已经空，不是“还有空位”。对正确性来说这更保守：每发一个字符都等 FIFO 排空，速度慢一点，但不会丢字符。16 字节 FIFO 的吞吐优势这里没有用满。
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>LSR 位</th><th>含义</th><th>putch 怎么用</th></tr></thead>
+        <tbody>
+          <tr><td>bit 0 DR</td><td>接收数据可用</td><td>读字符时用，不是这里</td></tr>
+          <tr><td>bit 5 THRE</td><td>TX FIFO 空，可以写 THR</td><td><code>while ((base[5] &amp; 0x20) == 0)</code></td></tr>
+          <tr><td>bit 6 TEMT</td><td>发送器完全空</td><td>可以更严格，但没必要</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="result">
+    <p class="kicker">07 / 实测</p>
+    <h2>hello 的每个字符都出来了</h2>
+    <p class="section-intro">修改后重新编译自编 hello，所有字符正确输出，最后正常 ebreak：</p>
+
+    <div class="pre">
+[out] loading to memory region [0x80048900, 0x80048a00)
+[out] Hello, AbstractMachine!
+[out] mainargs = 'Hello, One Student Chip!'.
+[out] HIT GOOD TRAP
+[sim] [SoC] halted by ebreak/trap at 155717200 cycles
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>项目</th><th>值</th></tr></thead>
+        <tbody>
+          <tr><td>UART 时钟假设</td><td>25 MHz</td></tr>
+          <tr><td>目标波特率</td><td>115200</td></tr>
+          <tr><td>除数</td><td>13</td></tr>
+          <tr><td>实际波特率</td><td>120192（+4.33%）</td></tr>
+          <tr><td>一帧</td><td>10 位 × 16 × 13 = 2080 周期</td></tr>
+          <tr><td>hello 停机</td><td>155,717,200 拍</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="cmd">
+    <p class="kicker">08 / 命令与坑</p>
+    <h2>运行命令</h2>
+
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/npc/minirv
+make -C soc
+
+cd /home/user/YSYX/ysyx-workbench/AM/am-kernels/kernels/hello
+make ARCH=minirv-ysyxsoc run mainargs=&quot;Hello, One Student Chip!&quot;</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>症状</th><th>最可能的原因</th><th>先查什么</th></tr></thead>
+        <tbody>
+          <tr><td>程序卡住、无输出</td><td>putch 还在读 0x10000004 的 bit0</td><td>反汇编 putch；应为 <code>lbu 5</code> + bit5</td></tr>
+          <tr><td>输出乱码/丢字符</td><td>除数不对，或 LCR 的 DLAB 顺序错</td><td>25MHz/115200 是否为 13；是否先 0x83 再 0x03</td></tr>
+          <tr><td>只输出一部分</td><td>THRE 等错位，或 FIFO 没清</td><td>LSR bit5；FCR 是否写 0x07</td></tr>
+          <tr><td>standalone 也坏了</td><td>把 ysyxsoc 的初始化写进了公共分支</td><td>条件 <code>__PLATFORM_YSYXSOC</code></td></tr>
+          <tr><td>宏不生效</td><td>写成两个尾下划线</td><td>AM 生成的是 <code>__PLATFORM_YSYXSOC</code></td></tr>
+          <tr><td>115200 误码率高</td><td>25MHz 下 13.56 取整误差 4.33%</td><td>改用 57600（除数 27，误差 0.47%）</td></tr>
+          <tr><td>字符发得慢</td><td>THRE 等 FIFO 空，不是“未满”</td><td>正常；每字符约 2080 周期</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>一句话。</strong> UART16550 不是“写数据寄存器就发”：先 LCR 开 DLAB 写除数，再关 DLAB 设 8N1，清 FIFO；发字符时等 LSR 的 THRE，再写 THR。25MHz/115200 的除数是 13，实际波特率 120192，误差 4.33%；想更稳就用 57600。
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>参考：<code>ysyxSoC/perip/uart16550/doc/UART_spec.pdf</code>、<code>ysyxSoC/perip/uart16550/rtl/uart_regs.v</code>、<code>uart_tfifo.v</code>、<code>AM/abstract-machine/am/src/riscv/npc/trm.c</code>。</p>
+    <p>除数按 UART 时钟 25MHz、16 倍过采样计算；实际 SoC 时钟不同则要重算。</p>
+  </footer>
+</main>
+</body>
+</html>

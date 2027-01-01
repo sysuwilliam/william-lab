@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="ECC syn_sta 综合评估：RTL 到门级网表、时序、面积与功耗，逐项解释 qor_summary 与 power 报告。">
+<title>ECC 综合评估详解</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211; --panel: #111C1A; --ink: #E7F0ED; --muted: #9BB1AB;
+    --line: #243531; --accent: #5EEAD4; --accent-soft: #0E2E2A;
+    --warm: #FBBF24; --warm-soft: #33260C; --blue: #93B4FF; --blue-soft: #152238;
+    --good: #4ADE80; --code-bg: #07100F; --code-ink: #D9F3EC; --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0,0,0,.45), 0 12px 34px rgba(0,0,0,.25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211; --panel: #111C1A; --ink: #E7F0ED; --muted: #9BB1AB;
+  --line: #243531; --accent: #5EEAD4; --accent-soft: #0E2E2A;
+  --warm: #FBBF24; --warm-soft: #33260C; --blue: #93B4FF; --blue-soft: #152238;
+  --good: #4ADE80; --code-bg: #07100F; --code-ink: #D9F3EC; --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0,0,0,.45), 0 12px 34px rgba(0,0,0,.25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before { content: ""; display: block; width: 60px; height: 4px; border-radius: 2px; background: var(--accent); margin-bottom: 22px; }
+.eyebrow { margin: 0 0 10px; font-family: var(--mono); font-size: .76rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 0; font-family: var(--cond); font-weight: 700; font-size: clamp(2rem, 5.2vw, 3.1rem); line-height: 1.08; letter-spacing: -.015em; text-wrap: balance; }
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead { max-width: 74ch; margin: 18px 0 0; color: var(--muted); font-size: 1.02rem; }
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 18px; margin: 28px 0 0; padding: 0; list-style: none; }
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val { display: block; font-family: var(--mono); font-size: 1.02rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 30px 0 0; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.toc a { font-family: var(--mono); font-size: .74rem; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker { margin: 0 0 6px; font-family: var(--mono); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+h2 { margin: 0 0 10px; font-family: var(--cond); font-weight: 600; font-size: clamp(1.45rem, 3vw, 1.95rem); line-height: 1.2; text-wrap: balance; }
+h3 { margin: 0 0 8px; font-family: var(--cond); font-weight: 600; font-size: 1.16rem; line-height: 1.3; }
+p { margin: 0 0 12px; }
+.section > p { max-width: 76ch; color: var(--muted); }
+.section > p strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); }
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag { margin: 0; font-family: var(--mono); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure { margin: 24px 0 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption { padding: 12px 18px 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: .84rem; }
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+code { font-family: var(--mono); font-size: .86em; background: var(--accent-soft); padding: .08em .32em; border-radius: 4px; color: var(--ink); }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .8rem; line-height: 1.6; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre .cm { color: var(--code-muted); }
+pre .ok { color: #86EFAC; }
+pre .warn { color: #FCD34D; }
+pre .accent { color: #7DD3C7; }
+.note { margin-top: 18px; padding: 14px 16px; border-left: 3px solid var(--warm); border-radius: 0 10px 10px 0; background: var(--warm-soft); font-size: .92rem; }
+.note strong { color: var(--ink); }
+.pill { display: inline-block; font-family: var(--mono); font-size: .72rem; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 8px; margin: 0 4px 4px 0; }
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.powerbar { display: flex; height: 30px; border-radius: 7px; overflow: hidden; margin-top: 18px; border: 1px solid var(--line); }
+.powerbar span { display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: .68rem; color: #08211D; min-width: 0; }
+.powerbar .reg { background: #5EEAD4; flex: 59.92; }
+.powerbar .clk { background: #FBBF24; flex: 23.54; }
+.powerbar .comb { background: #93B4FF; flex: 16.54; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 0; padding: 0; list-style: none; font-size: .8rem; color: var(--muted); }
+.legend span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) { .grid2, .grid3 { grid-template-columns: 1fr; } .section { margin-top: 46px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+  </defs>
+</svg>
+
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">ECC · ICsprout55 · syn_sta</p>
+    <h1>ECC 综合评估<br><span class="thin">频率、面积与功耗</span></h1>
+    <p class="lead">ECC 的 <strong>syn_sta</strong> 把 RTL 综合成标准单元网表，再用 PDK 的 liberty 做静态时序分析。它测的是<strong>前端综合结果</strong>：最差路径能跑多快、用了多少单元面积、在目标频率下耗多少电；不是最终芯片，也不是布局布线后的 sign-off。</p>
+    <ul class="facts">
+      <li><span class="val">959 MHz</span><span class="lab">light，517 cells</span></li>
+      <li><span class="val">453 MHz</span><span class="lab">minirv，6291 cells</span></li>
+      <li><span class="val">7.790 ns</span><span class="lab">NPC WNS（100MHz 目标）</span></li>
+      <li><span class="val">67.4 µW</span><span class="lab">NPC 动态功耗（100MHz 目标）</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#flow">01 综合流程</a>
+    <a href="#frequency">02 频率怎么算</a>
+    <a href="#qor">03 qor_summary</a>
+    <a href="#power">04 power.rpt</a>
+    <a href="#limits">05 没测到什么</a>
+    <a href="#results">06 当前结果</a>
+    <a href="#run">07 怎么运行</a>
+    <a href="#pitfalls">08 坑</a>
+  </nav>
+
+  <section class="section" id="flow">
+    <p class="kicker">01 / 综合流程</p>
+    <h2>从 RTL 到门级网表，再到两份报告</h2>
+    <p>ECC 不是一个独立的综合器，它把 Yosys、ABC、STA 和 PDK 串起来。输入是 Verilog、libs、lefs 和时钟约束；输出是网表、时序报告和功耗报告。这个过程不放置、不布线，所以没有真实连线延迟。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 420" role="img" aria-label="ECC syn_sta 流程：RTL、Yosys 综合、ABC 优化、门级网表、STA、报告">
+          <rect x="20" y="46" width="190" height="96" rx="10" class="d-box"></rect>
+          <text x="115" y="72" class="d-title" text-anchor="middle">RTL</text>
+          <text x="115" y="94" class="d-small" text-anchor="middle">*.v / filelist.f</text>
+          <text x="115" y="112" class="d-small" text-anchor="middle">minirv_top / light</text>
+          <text x="115" y="130" class="d-small" text-anchor="middle">SYNTHESIS 宏</text>
+
+          <line x1="210" y1="94" x2="236" y2="94" class="d-arrow" marker-end="url(#a1)"></line>
+
+          <rect x="240" y="32" width="250" height="124" rx="10" class="d-box am"></rect>
+          <text x="365" y="58" class="d-title" text-anchor="middle">Yosys 综合</text>
+          <text x="256" y="82" class="d-small">read_verilog / hierarchy</text>
+          <text x="256" y="100" class="d-small">proc / opt / memory</text>
+          <text x="256" y="118" class="d-small">techmap → 标准单元</text>
+          <text x="256" y="136" class="d-small">ABC：BALANCE-3 等策略</text>
+
+          <line x1="490" y1="94" x2="516" y2="94" class="d-arrow" marker-end="url(#a1)"></line>
+
+          <rect x="520" y="46" width="190" height="96" rx="10" class="d-box"></rect>
+          <text x="615" y="72" class="d-title" text-anchor="middle">门级网表</text>
+          <text x="615" y="94" class="d-small" text-anchor="middle">标准单元 + 连线</text>
+          <text x="615" y="112" class="d-small" text-anchor="middle">light_Synthesis.v</text>
+          <text x="615" y="130" class="d-small" text-anchor="middle">没有物理位置</text>
+
+          <line x1="710" y1="94" x2="736" y2="94" class="d-arrow" marker-end="url(#a1)"></line>
+
+          <rect x="740" y="32" width="250" height="124" rx="10" class="d-box hw"></rect>
+          <text x="865" y="58" class="d-title" text-anchor="middle">STA 静态时序分析</text>
+          <text x="756" y="82" class="d-small">liberty：单元延迟/功耗</text>
+          <text x="756" y="100" class="d-small">时钟约束：10 ns（100MHz）</text>
+          <text x="756" y="118" class="d-small">WNS / TNS / NVP</text>
+          <text x="756" y="136" class="d-small">hold：WNS(H) / TNS(H)</text>
+
+          <line x1="990" y1="94" x2="1016" y2="94" class="d-arrow" marker-end="url(#a1)"></line>
+
+          <rect x="1020" y="46" width="60" height="96" rx="10" class="d-box"></rect>
+          <text x="1050" y="86" class="d-title" text-anchor="middle">报告</text>
+          <text x="1050" y="108" class="d-small" text-anchor="middle">qor</text>
+          <text x="1050" y="124" class="d-small" text-anchor="middle">power</text>
+
+          <rect x="20" y="210" width="300" height="92" rx="10" class="d-box sim"></rect>
+          <text x="36" y="234" class="d-title">PDK 输入</text>
+          <text x="36" y="256" class="d-small">libs：tt 工艺角 liberty</text>
+          <text x="36" y="274" class="d-small">lefs：标准单元物理抽象</text>
+          <text x="36" y="292" class="d-small">dont_use：复杂单元排除</text>
+
+          <rect x="350" y="210" width="300" height="92" rx="10" class="d-box sim"></rect>
+          <text x="366" y="234" class="d-title">ECC 工程</text>
+          <text x="366" y="256" class="d-small">ecc.toml：top / rtl / clk</text>
+          <text x="366" y="274" class="d-small">frequency_mhz = 100.0</text>
+          <text x="366" y="292" class="d-small">preset = syn_sta</text>
+
+          <rect x="680" y="210" width="400" height="92" rx="10" class="d-box"></rect>
+          <text x="696" y="234" class="d-title">输出</text>
+          <text x="696" y="256" class="d-small">runs/default/Synthesis_yosys/output/&lt;top&gt;_Synthesis.v.gz</text>
+          <text x="696" y="274" class="d-small">report/post_synthesis/qor_summary.rpt</text>
+          <text x="696" y="292" class="d-small">report/post_synthesis/power.rpt + log/Synthesis.log</text>
+
+          <text x="20" y="350" class="d-label">没有布局布线：ZeroWireload，没有真实 RC、时钟树、串扰和 IR drop；频率是前端估算。</text>
+          <text x="20" y="374" class="d-label">light 与 minirv 都走同一条链；区别只在 RTL 规模、顶层端口和综合策略。</text>
+        </svg>
+      </div>
+      <figcaption>图 1：ECC syn_sta 流程。Yosys 把 RTL 映射到 ICsprout55 标准单元，ABC 按策略优化，STA 用 liberty 和 10ns 时钟约束算裕量；最后输出网表、qor 和 power 报告。</figcaption>
+    </figure>
+  </section>
+
+  <section class="section" id="frequency">
+    <p class="kicker">02 / 频率怎么算</p>
+    <h2>目标 100MHz，不等于结果 100MHz</h2>
+    <p><code>ecc.toml</code> 里的 <code>frequency_mhz = 100.0</code> 是<strong>约束</strong>：请按 10ns 周期检查时序。报告里的 <code>FREQ</code> 是根据最差路径裕量反推的<strong>最高频率</strong>。WNS 为正，说明还有余量，可以跑得更快。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 310" role="img" aria-label="时钟周期 10ns、最差路径与裕量的时间轴">
+          <text x="40" y="28" class="d-label">目标时钟周期 T = 1 / 100MHz = 10 ns</text>
+          <line x1="40" y1="80" x2="1040" y2="80" stroke="var(--line)" stroke-width="2"></line>
+          <line x1="40" y1="70" x2="40" y2="90" stroke="var(--muted)" stroke-width="2"></line>
+          <line x1="1040" y1="70" x2="1040" y2="90" stroke="var(--muted)" stroke-width="2"></line>
+          <text x="40" y="108" class="d-small">0 ns</text>
+          <text x="1040" y="108" class="d-small" text-anchor="end">10 ns</text>
+
+          <rect x="40" y="130" width="221" height="26" fill="var(--warm)" opacity=".85"></rect>
+          <text x="150" y="148" class="d-small" style="fill:#fff" text-anchor="middle">NPC 最差路径 2.21 ns</text>
+          <line x1="261" y1="120" x2="261" y2="166" stroke="var(--warm)" stroke-width="1.5"></line>
+          <text x="650" y="148" class="d-small" text-anchor="middle">剩余裕量 WNS = 10 − 2.21 = 7.79 ns</text>
+          <text x="650" y="170" class="d-small" text-anchor="middle">Fmax ≈ 1 / 2.21 ns ≈ 453 MHz</text>
+
+          <rect x="40" y="210" width="104" height="26" fill="var(--accent)" opacity=".9"></rect>
+          <text x="92" y="228" class="d-small" style="fill:#08211D" text-anchor="middle">light 1.04 ns</text>
+          <text x="650" y="222" class="d-small" text-anchor="middle">WNS = 10 − 1.04 = 8.96 ns</text>
+          <text x="650" y="244" class="d-small" text-anchor="middle">Fmax ≈ 1 / 1.04 ns ≈ 959 MHz</text>
+
+          <text x="40" y="288" class="d-label">裕量是正数：满足约束；如果是负数，说明最差路径超过 10ns，实际最高频率低于目标。</text>
+        </svg>
+      </div>
+      <figcaption>图 2：目标周期、最差路径和裕量。WNS 是“还剩多少时间”；最高频率由最差路径决定，不是由约束目标决定。</figcaption>
+    </figure>
+
+    <div class="grid2">
+      <article class="card">
+        <p class="tag">light</p>
+        <h3>959 MHz，517 cells</h3>
+        <p>16 位 LED 移位寄存器，逻辑很浅；WNS 8.957ns，最差路径约 1.043ns。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">minirv</p>
+        <h3>453 MHz，6291 cells</h3>
+        <p>完整单周期处理器，IDU/EXU/LSU/WBU 组合路径更长；WNS 7.790ns，最差路径约 2.210ns。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="qor">
+    <p class="kicker">03 / qor_summary</p>
+    <h2>每个参数在说什么</h2>
+    <p>报告分两段：上面是路径组时序，下面是面积与单元统计。先看时序是否满足，再看面积成本。</p>
+
+    <h3 style="margin-top:24px">时序表</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>参数</th><th>含义</th><th>NPC 本次</th><th>怎么读</th></tr></thead>
+        <tbody>
+          <tr><td>Path Group</td><td>时钟域</td><td><code>clk</code></td><td>一个时钟一行；多个时钟会有多行</td></tr>
+          <tr><td>WNS</td><td>Worst Negative Slack，最差建立时间裕量</td><td>7.790 ns</td><td>正数满足；0 刚好；负数违例</td></tr>
+          <tr><td>TNS</td><td>Total Negative Slack，所有违例路径的负裕量之和</td><td>0.0</td><td>0 表示没有建立违例</td></tr>
+          <tr><td>NVP</td><td>Number of Violating Paths，建立违例路径数</td><td>0</td><td>0 表示没有路径超时</td></tr>
+          <tr><td>FREQ</td><td>由裕量估算的最高频率</td><td>453 MHz</td><td>不是约束目标；是估算结果</td></tr>
+          <tr><td>WNS(H)</td><td>最差保持时间裕量</td><td>0.114 ns</td><td>正数表示保持时间满足</td></tr>
+          <tr><td>TNS(H) / NVP(H)</td><td>保持违例总裕量 / 路径数</td><td>0 / 0</td><td>保持没有违例</td></tr>
+          <tr><td>Summary</td><td>所有路径组的汇总</td><td>与 clk 相同</td><td>单时钟设计里就是 clk 行</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top:28px">面积与物理统计</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>参数</th><th>含义</th><th>NPC 本次</th><th>怎么读</th></tr></thead>
+        <tbody>
+          <tr><td>CAP</td><td>电容相关违例</td><td>0</td><td>0 表示没有超限</td></tr>
+          <tr><td>FANOUT</td><td>扇出违例</td><td>0</td><td>0 表示没有超限</td></tr>
+          <tr><td>TRAN</td><td>转换时间违例</td><td>0</td><td>0 表示没有超限</td></tr>
+          <tr><td>TDRC</td><td>设计规则违例总数</td><td>0</td><td>0 表示阶段内干净</td></tr>
+          <tr><td>CELLA</td><td>标准单元总面积</td><td>6291</td><td>light 是 517；用于横向比较</td></tr>
+          <tr><td>BUFS</td><td>缓冲器数量</td><td><code>~K</code></td><td>syn_sta 阶段没有精确值</td></tr>
+          <tr><td>LEAFS</td><td>叶子单元数量</td><td>2K</td><td>组合逻辑的基本单元</td></tr>
+          <tr><td>TNETS</td><td>网络数量</td><td><code>~K</code></td><td>没有布局布线，只有估算</td></tr>
+          <tr><td>CTBUF</td><td>时钟树缓冲器</td><td><code>~</code></td><td>CTS 还没做</td></tr>
+          <tr><td>REGS</td><td>寄存器数量</td><td><code>~</code></td><td>报告阶段没有精确值</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note"><strong>CELLA 的单位：</strong>它是 PDK 标准单元的面积，具体单位以 ECC 报告说明为准（通常按 µm² 计）。这里的 6291 与 517 最适合横向比较，不要直接当成芯片面积或 die area。</div>
+  </section>
+
+  <section class="section" id="power">
+    <p class="kicker">04 / power.rpt</p>
+    <h2>动态功耗与漏电</h2>
+    <p>功耗报告给出目标频率下的估算：动态功耗随翻转活动变化，漏电与工艺、电压、温度有关。NPC 报告里的存储器为 0，因为存储器被放在 NPC 外面，没有参与综合。</p>
+
+    <div class="grid2">
+      <article class="card">
+        <p class="tag warm">NPC · 100MHz 目标</p>
+        <h3>67.408 µW 动态</h3>
+        <ul>
+          <li>Cell Internal：59.335 µW</li>
+          <li>Net Switching：8.073 µW</li>
+          <li>Cell Leakage：907.156 nW</li>
+          <li>工艺角：TT / 1.2V / 25℃</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="tag">light · 100MHz 目标</p>
+        <h3>56.713 µW 动态</h3>
+        <ul>
+          <li>Cell Internal：55.918 µW</li>
+          <li>Net Switching：795.300 nW</li>
+          <li>Cell Leakage：76.321 nW</li>
+          <li>逻辑小，所以漏电低很多</li>
+        </ul>
+      </article>
+    </div>
+
+    <h3 style="margin-top:28px">NPC 功耗分组</h3>
+    <div class="powerbar" aria-label="NPC 功耗分组：register 59.92%，clock 23.54%，combinational 16.54%">
+      <span class="reg">reg 59.9%</span>
+      <span class="clk">clk 23.5%</span>
+      <span class="comb">comb 16.5%</span>
+    </div>
+    <ul class="legend">
+      <li><span style="background:#5EEAD4"></span>register</li>
+      <li><span style="background:#FBBF24"></span>clock_network（含寄存器时钟引脚）</li>
+      <li><span style="background:#93B4FF"></span>combinational</li>
+      <li>memory / io_pad / black_box 均为 0</li>
+    </ul>
+
+    <p style="margin-top:18px">这份报告是按 <code>ecc.toml</code> 的 100MHz 目标约束估的。动态功耗与频率近似成正比：如果按 453MHz 工作，动态功耗大约 ×4.53，漏电基本不变；但这不是 sign-off 功耗，仍然只是前端估算。</p>
+  </section>
+
+  <section class="section" id="limits">
+    <p class="kicker">05 / 没测到什么</p>
+    <h2>为什么 453MHz 不是最终芯片频率</h2>
+    <div class="grid3">
+      <article class="card">
+        <p class="tag warm">没有布局布线</p>
+        <h3>ZeroWireload</h3>
+        <p>线长、RC、串扰都没有真实值。报告里的连线延迟是零线负载模型，实际布线与 RC 会更慢。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">没有时钟树</p>
+        <h3>CTBUF 为空</h3>
+        <p>时钟树综合还没做；真实时钟树会引入 skew、insertion delay 和额外功耗。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">没有存储器</p>
+        <h3>memory 为 0</h3>
+        <p>NPC 只综合核心，Pmem 和 UART/timer 都在仿真环境里。真实系统的频率还会受存储器和互连影响。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">没有后端物理效应</p>
+        <h3>IR drop / OCV</h3>
+        <p>电压降、片上偏差、温度梯度都没有进入这份 STA，后端 sign-off 会更悲观。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">不是 sign-off</p>
+        <h3>FREQ 是估算</h3>
+        <p>报告自己注明“Estimated Frequency, not accurate in some cases”；它是前端迭代的参考。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">后端还会下降</p>
+        <h3>前端 vs 芯片</h3>
+        <p>综合频率经过布局布线、时钟树和 RC 提取后会进一步下降。453MHz 不是最终芯片频率。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="results">
+    <p class="kicker">06 / 当前结果</p>
+    <h2>light 与 minirv 的对比</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>项目</th><th>light</th><th>minirv</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>FREQ</td><td>959 MHz</td><td>453 MHz</td><td>由最差路径反推</td></tr>
+          <tr><td>WNS</td><td>8.957 ns</td><td>7.790 ns</td><td>100MHz 目标下的建立裕量</td></tr>
+          <tr><td>WNS(H)</td><td>0.118 ns</td><td>0.114 ns</td><td>保持裕量</td></tr>
+          <tr><td>CELLA</td><td>517</td><td>6291</td><td>标准单元面积</td></tr>
+          <tr><td>策略</td><td>BALANCE-3</td><td>BALANCE-3</td><td>默认综合策略</td></tr>
+          <tr><td>动态功耗</td><td>56.713 µW</td><td>67.408 µW</td><td>100MHz 目标下</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note"><strong>和 benchmark 的关系：</strong>ECC 给出 453MHz 后，<code>NPC_FREQ_HZ</code> 已改成 <code>453000000</code>。<code>100.blockchain</code> train 跑出 16,964,392 步、1193 Marks；100MHz 时是 263 Marks，263 × 4.53 ≈ 1192。全量 archbench 预计 GEOMEAN 约 680，实际以脚本结果为准。</div>
+
+    <p>100MHz 与 1GHz 的两组分数是线性缩放实验；453MHz 才是综合报告给出的参考频率。频率翻倍，周期数不变时，分数近似翻倍；但真实设计还要看面积、功耗和后端可行性。</p>
+  </section>
+
+  <section class="section" id="run">
+    <p class="kicker">07 / 怎么运行</p>
+    <h2>ECC 工程与命令</h2>
+    <p>两个工程都在 <code>~/src/ecc</code> 下：<code>light</code> 是流水灯，<code>minirv</code> 是 NPC。报告路径固定为 <code>runs/default/Synthesis_yosys/</code>。</p>
+
+    <pre><span class="cm"># 环境</span>
+exec zsh -l
+cd ~/src/ecc
+export PATH="$HOME/src/ecc:$HOME/src/oss-cad-suite/bin:$PATH"
+export CHIPCOMPILER_OSS_CAD_DIR=$HOME/src/oss-cad-suite
+export PDK_HOME=/home/user/icsprout55-pdk
+
+<span class="cm"># 检查工程</span>
+./ecc check --project light
+./ecc check --project minirv
+
+<span class="cm"># 综合；已有结果时用 --overwrite</span>
+./ecc run --overwrite --project light
+./ecc run --overwrite --project minirv
+
+<span class="cm"># 读报告</span>
+cat light/runs/default/Synthesis_yosys/report/post_synthesis/qor_summary.rpt
+cat minirv/runs/default/Synthesis_yosys/report/post_synthesis/qor_summary.rpt
+cat minirv/runs/default/Synthesis_yosys/report/post_synthesis/power.rpt
+
+<span class="cm"># 换综合策略</span>
+YOSYS_SYNTH_STRATEGY="DELAY 0" ./ecc run --overwrite --project light</pre>
+
+    <h3 style="margin-top:26px">NPC 顶层为什么改了</h3>
+    <p>ECC/Yosys 不能综合 DPI-C 的 import 和调用。`minirv_top` 现在用 <code>ifndef SYNTHESIS</code> 包住 DPI-C、<code>pmem_read</code>、<code>pmem_write</code> 和 <code>npc_ebreak_halt</code>；用 <code>ifdef SYNTHESIS</code> 让取指和数据读来自顶层输入，并把 <code>mem_addr</code>、<code>mem_wdata</code>、<code>mem_be</code>、<code>mem_re</code>、<code>mem_we</code> 拉到顶层。仿真路径不变，DiffTest 仍然 PASS。</p>
+  </section>
+
+  <section class="section" id="pitfalls">
+    <p class="kicker">08 / 坑与边界</p>
+    <h2>跑 ECC 时最常见的问题</h2>
+    <div class="grid2">
+      <article class="card">
+        <p class="tag warm">Yosys 找不到</p>
+        <h3><code>CHIPCOMPILER_OSS_CAD_DIR</code></h3>
+        <p>如果报 “Yosys executable not found”，设置 <code>CHIPCOMPILER_OSS_CAD_DIR</code> 或把 <code>oss-cad-suite/bin</code> 加进 PATH。ECC 与 Yosys 是两个独立组件。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">结果目录已存在</p>
+        <h3>用 <code>--overwrite</code></h3>
+        <p>第一次失败会在 <code>runs/default</code> 留下目录；再次运行会报 <code>run_exists</code>，加 <code>--overwrite</code> 覆盖。</p>
+      </article>
+      <article class="card">
+        <p class="tag">DPI 不可综合</p>
+        <h3>顶层要加 <code>SYNTHESIS</code></h3>
+        <p>DPI-C 的 import/调用、<code>$display</code> 等系统任务必须被 <code>ifndef SYNTHESIS</code> 排除；否则 Yosys 读入会失败。</p>
+      </article>
+      <article class="card">
+        <p class="tag">存储器</p>
+        <h3>不要一起综合</h3>
+        <p>Pmem 在 C++ 里；NPC 综合只包含处理器核心。综合报告里的 <code>memory</code> 为 0，不代表系统没有存储器。</p>
+      </article>
+      <article class="card">
+        <p class="tag">频率</p>
+        <h3>100MHz 是约束</h3>
+        <p>不要看到 <code>frequency_mhz = 100.0</code> 就以为结果是 100MHz；看 <code>FREQ</code> 列。453MHz 才是估算最高频率。</p>
+      </article>
+      <article class="card">
+        <p class="tag">面积</p>
+        <h3>CELLA 不是 die area</h3>
+        <p>它是标准单元面积；没有布线、没有 IO、没有宏单元。不要直接拿它当芯片面积。</p>
+      </article>
+    </div>
+    <div class="note"><strong>最后提醒：</strong>453MHz 是前端综合频率，后端布局布线、时钟树和 RC 提取之后还会下降。它适合做前端迭代的相对比较，不适合当作最终芯片规格。</div>
+  </section>
+
+  <footer class="footer">
+    <p>相关笔记：<code>23 ECC 与 ICsprout55 PDK 环境.md</code>、<code>20 时钟行为模型与 timer.c.md</code>、<code>22 archbench train 性能评测跑法.md</code>、<code>E6 运行时环境全图.html</code>。</p>
+    <p>工程入口：<code>~/src/ecc/light</code>、<code>~/src/ecc/minirv</code>、<code>/home/user/icsprout55-pdk</code>。统计时间：2026-11-19。</p>
+  </footer>
+</main>
+</body>
+</html>

@@ -124,9 +124,9 @@ Zephyr 的扩展性和统一接口会更有优势。
 - `cmake`
 - `ninja`
 - `dtc`
-- Python 虚拟环境：`D:\Zephyr\zephyrproject\.venv`
+- Python 虚拟环境：`C:/path/to/zephyrproject/.venv`
 - 工具链：`GNU Arm Embedded Toolchain`
-- 工具链路径：`D:\DevEnv\DevEnv\DevEnv\GNU-tools-for-STM32`
+- 工具链路径：`C:/path/to/DevEnv/DevEnv/GNU-tools-for-STM32`
 
 ### 4.3 Zephyr 板卡
 
@@ -329,7 +329,7 @@ target_sources(app PRIVATE src/main.c)
 ### 9.1 激活虚拟环境
 
 ```powershell
-cd D:\Zephyr
+cd C:/path/to/project
 zephyrproject\.venv\Scripts\Activate.ps1
 ```
 
@@ -344,9 +344,9 @@ pyocd list --targets | Select-String -Pattern "ra4m2|r7fa4m2ad" -CaseSensitive:$
 ### 9.3 设置工具链环境变量
 
 ```powershell
-cd D:\Zephyr\zephyrproject
+cd C:/path/to/zephyrproject
 $env:ZEPHYR_TOOLCHAIN_VARIANT="gnuarmemb"
-$env:GNUARMEMB_TOOLCHAIN_PATH="D:\DevEnv\DevEnv\DevEnv\GNU-tools-for-STM32"
+$env:GNUARMEMB_TOOLCHAIN_PATH="C:/path/to/DevEnv/DevEnv/GNU-tools-for-STM32"
 ```
 
 ### 9.4 构建工程
@@ -365,11 +365,11 @@ west flash --build-dir build\ra4m2_led_blinky --runner pyocd
 ### 9.6 重复构建与烧录推荐命令
 
 ```powershell
-cd D:\Zephyr
+cd C:/path/to/project
 zephyrproject\.venv\Scripts\Activate.ps1
-cd D:\Zephyr\zephyrproject
+cd C:/path/to/zephyrproject
 $env:ZEPHYR_TOOLCHAIN_VARIANT="gnuarmemb"
-$env:GNUARMEMB_TOOLCHAIN_PATH="D:\DevEnv\DevEnv\DevEnv\GNU-tools-for-STM32"
+$env:GNUARMEMB_TOOLCHAIN_PATH="C:/path/to/DevEnv/DevEnv/GNU-tools-for-STM32"
 west build -p always -b ek_ra4m2 apps\ra4m2_led_blinky --build-dir build\ra4m2_led_blinky
 west flash --build-dir build\ra4m2_led_blinky --runner pyocd
 ```
@@ -380,9 +380,9 @@ west flash --build-dir build\ra4m2_led_blinky --runner pyocd
 
 构建成功后，主要产物位于：
 
-- `D:\Zephyr\zephyrproject\build\ra4m2_led_blinky\zephyr\zephyr.elf`
-- `D:\Zephyr\zephyrproject\build\ra4m2_led_blinky\zephyr\zephyr.hex`
-- `D:\Zephyr\zephyrproject\build\ra4m2_led_blinky\zephyr\zephyr.bin`
+- `C:/path/to/zephyrproject/build/ra4m2_led_blinky/zephyr/zephyr.elf`
+- `C:/path/to/zephyrproject/build/ra4m2_led_blinky/zephyr/zephyr.hex`
+- `C:/path/to/zephyrproject/build/ra4m2_led_blinky/zephyr/zephyr.bin`
 
 其中：
 

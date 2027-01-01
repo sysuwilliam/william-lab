@@ -1,0 +1,37 @@
+---
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { ysyxPages } from "../../data/ysyx-pages";
+import { withSiteBase } from "../../site.config";
+const groups = [...new Set(ysyxPages.map((page) => page.group))];
+---
+
+<BaseLayout title="一生一芯专题网页" description="一生一芯阶段笔记的原始交互网页与图解。">
+  <header class="page-title">
+    <p class="eyebrow">/ysyx-pages</p>
+    <h1>一生一芯专题网页</h1>
+    <p class="lead">按阶段浏览原始图解与交互页面。点击卡片可在新标签页阅读，共 {ysyxPages.length} 个网页。</p>
+  </header>
+  {groups.map((group) => {
+    const pages = ysyxPages.filter((page) => page.group === group);
+    return (
+      <section class="section compact-section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">{group} / interactive notes</p>
+            <h2>{pages[0].groupTitle}</h2>
+          </div>
+          <span class="tag">{pages.length} 个网页</span>
+        </div>
+        <div class="grid">
+          {pages.map((page) => (
+            <a class="card series-card" href={withSiteBase("ysyx-pages/" + group + "/" + encodeURIComponent(page.file))}
+              target="_blank" rel="noopener">
+              <span class="resource-kind">{group.toUpperCase()} · HTML ↗</span>
+              <h3>{page.title}</h3>
+            </a>
+          ))}
+        </div>
+      </section>
+    );
+  })}
+</BaseLayout>

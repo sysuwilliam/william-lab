@@ -122,7 +122,7 @@ USB 摄像头
 
 ![将矩形识别应用包传到开发板](/media/articles/arduino-uno-q-4gb/06-opencv-web/01_copy_rectangle_app_to_board-c5d9c8bbde41.png)
 
-从图中可以看到，我通过 `scp` 将 `debian-opencv-rectangle.zip` 复制到了开发板的 `/home/arduino/ArduinoApps/` 目录。这样做的好处是比较贴合当前整个项目的工作方式：代码可以在主机侧整理和修改，再按需同步到板端执行。
+从图中可以看到，我通过 `scp` 将 `debian-opencv-rectangle.zip` 复制到了开发板的 `/home/user/ArduinoApps/` 目录。这样做的好处是比较贴合当前整个项目的工作方式：代码可以在主机侧整理和修改，再按需同步到板端执行。
 
 随后，我在开发板远程桌面的终端中完成了解压、赋予运行权限和启动服务的过程：
 
@@ -131,7 +131,7 @@ USB 摄像头
 对应命令流程如下：
 
 ```bash
-cd /home/arduino/ArduinoApps
+cd /home/user/ArduinoApps
 unzip debian-opencv-rectangle.zip
 cd debian-opencv-rectangle
 chmod +x run_host.sh

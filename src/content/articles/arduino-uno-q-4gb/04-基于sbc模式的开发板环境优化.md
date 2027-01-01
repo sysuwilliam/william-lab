@@ -35,7 +35,7 @@ UNO Q 进入 SBC 模式
     -> 确认桌面系统可正常启动
     -> 安装常用系统信息工具
     -> 检查 Debian 版本、内核、内存和磁盘状态
-    -> 将 apt 缓存和 Docker 数据迁移到 /home/arduino
+    -> 将 apt 缓存和 Docker 数据迁移到 /home/user
     -> 验证空间优化是否生效
     -> 配置 xrdp 远程桌面服务
     -> 获取板端 IP，准备从 Windows 远程连接
@@ -91,7 +91,7 @@ fastfetch
 - 显示器分辨率为 `1920x1080`
 - 处理器为 `qrb2210`
 - 当前内存总量约 `3.58 GiB`
-- 根分区 `/` 与用户目录 `/home/arduino` 分属不同挂载空间
+- 根分区 `/` 与用户目录 `/home/user` 分属不同挂载空间
 
 这一阶段的工作虽然简单，但非常必要。因为开发板和普通 PC 不同，板端资源本来就更紧凑，如果不先确认磁盘和内存状态，后面继续安装工具、配置服务时就容易踩到空间不足的问题。
 
@@ -99,7 +99,7 @@ fastfetch
 
 ## 四、迁移系统缓存与 Docker 数据，缓解根分区压力
 
-在实际查看空间占用后，可以明显发现 UNO Q 的根分区并不宽裕。因此我继续对系统做了一步比较务实的优化：把 `apt` 缓存、`apt` 元数据，以及 Docker 数据目录迁移到 `/home/arduino/system/` 下，再通过软链接挂回原路径。
+在实际查看空间占用后，可以明显发现 UNO Q 的根分区并不宽裕。因此我继续对系统做了一步比较务实的优化：把 `apt` 缓存、`apt` 元数据，以及 Docker 数据目录迁移到 `/home/user/system/` 下，再通过软链接挂回原路径。
 
 这一部分的操作我一边参考命令说明，一边在终端中执行：
 
@@ -108,9 +108,9 @@ fastfetch
 核心思路是：
 
 ```text
-/var/cache         -> /home/arduino/system/var/cache
-/var/lib/apt       -> /home/arduino/system/var/lib/apt
-/var/lib/docker    -> /home/arduino/system/docker
+/var/cache         -> /home/user/system/var/cache
+/var/lib/apt       -> /home/user/system/var/lib/apt
+/var/lib/docker    -> /home/user/system/docker
 ```
 
 完成迁移后，再用 `df -h`、`ls -lh` 和 `sudo apt update` 进行验证：
@@ -120,7 +120,7 @@ fastfetch
 从结果来看，优化后有几个比较直观的变化：
 
 - 根分区 `/` 的占用比例下降
-- `/home/arduino` 的使用率上升，说明部分系统数据已经成功迁移
+- `/home/user` 的使用率上升，说明部分系统数据已经成功迁移
 - `/var/cache`、`/var/lib/apt`、`/var/lib/docker` 都变成了软链接
 - `sudo apt update` 可以正常运行，说明 `apt` 功能没有被破坏
 

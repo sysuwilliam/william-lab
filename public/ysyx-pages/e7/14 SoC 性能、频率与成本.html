@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="SoC 性能：全程/程序段 IPC、k 倍频、PSRAM 上限与成本面积口径。">
+<title>SoC 性能、频率与成本</title>
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
+.stage-flow { display: flex; align-items: stretch; gap: 0; margin-top: 20px; flex-wrap: wrap; }
+.stage { flex: 1 1 0; min-width: 150px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 14px 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.stage:hover { transform: translateY(-1px); }
+.stage.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+.stage .tag { margin-bottom: 4px; }
+.stage h3 { margin: 0 0 4px; font-size: 1rem; }
+.stage p { margin: 0; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+.flow-arrow { display: flex; align-items: center; justify-content: center; padding: 0 6px; color: var(--muted); font-family: var(--mono); font-size: .64rem; white-space: nowrap; }
+.stage-desc { margin-top: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; }
+.trace-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.trace-tabs button, .tl-controls button { font-family: var(--mono); font-size: .78rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.trace-tabs button:hover, .tl-controls button:hover { border-color: var(--accent); color: var(--accent); }
+.trace-tabs button.active { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.tl-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+.tl-controls .ctl-label { font-family: var(--mono); font-size: .74rem; color: var(--muted); margin-right: 4px; }
+.timeline-wrap { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table.tl { border-collapse: collapse; min-width: 980px; font-family: var(--mono); font-size: .7rem; }
+table.tl th, table.tl td { border: 1px solid var(--line); padding: 5px 7px; text-align: center; white-space: nowrap; }
+table.tl th { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); }
+table.tl th.sig, table.tl td.sig { text-align: left; font-family: var(--mono); min-width: 160px; max-width: 220px; color: var(--ink); background: var(--panel); position: sticky; left: 0; z-index: 1; }
+table.tl tr.group td { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); text-align: left; }
+table.tl td.hi { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+table.tl td.lo { color: var(--muted); }
+table.tl td.na { color: var(--line); }
+table.tl td.data { background: var(--warm-soft); color: var(--warm); }
+table.tl td.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.tl th.cur { background: var(--accent); color: var(--panel); }
+#tl-desc { margin-top: 14px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; box-shadow: var(--shadow); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.tl-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.tl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); }
+.tl-legend .hi { background: var(--accent-soft); border-color: var(--accent); }
+.tl-legend .data { background: var(--warm-soft); border-color: var(--warm); }
+.tl-legend .na { background: var(--panel); }
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.rule-grid .card p { margin-bottom: 6px; }
+.rule-grid .card .mini { font-family: var(--mono); font-size: .74rem; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; margin-top: 8px; }
+@media (max-width: 820px) {
+  .stage-flow { gap: 10px; }
+  .flow-arrow { display: none; }
+  .stage { min-width: 100%; }
+  .rule-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="page">
+<header class="hero">
+  <p class="eyebrow">E7 · MODULE 03 · PERFORMANCE / COST</p>
+  <h1>SoC 性能、频率与成本<br><span class="thin">IPC、k 倍频与面积口径</span></h1>
+  <p class="lead">性能不是“拍脑袋跑一个 hello”。这一页把 <strong>全程 IPC</strong> 与 <strong>程序段 IPC</strong> 分开，把 <code>+K=</code> 的倍频效果量化，并给出成本/面积的计算口径。所有数字都来自本机实测；没有综合报告的地方只给公式。</p>
+  <ul class="facts">
+    <li><span class="val">155.9M</span><span class="lab">hello SoC k=1 cycles</span></li>
+    <li><span class="val">1.18M</span><span class="lab">hello 程序段 cycles</span></li>
+    <li><span class="val">451.8M</span><span class="lab">blockchain SoC cycles</span></li>
+    <li><span class="val">4,974</span><span class="lab">Yosys CPU 门级 cells</span></li>
+  </ul>
+</header>
+<nav class="toc"><a href="#ipc">IPC</a><a href="#data">实测</a><a href="#k">k 倍频</a><a href="#why">为什么提频不一定有用</a><a href="#cost">成本/面积</a><a href="#cmd">命令</a></nav>
+
+<section class="section" id="ipc">
+  <p class="kicker">1 · IPC</p>
+  <h2>两个分母，两个故事</h2>
+  <p class="section-intro"><code>IPC = instret / cycles</code>。在 SoC 上，从复位到 ebreak 的 cycles 包含 <strong>Flash XIP loader</strong>；loader 把 ELF 段搬到 PSRAM 后才跳进程序。把 loader 算进去，hello 的 IPC 只有 0.0048；只看 PC 进入 <code>0x8000_0000</code> 之后的程序段，IPC 是 0.008。</p>
+  <div class="grid2">
+    <div class="card"><p class="tag">全程</p><h3>复位 → ebreak</h3><p>适合回答“这次仿真跑了多久”。包含 loader、UART 初始化、程序。</p></div>
+    <div class="card"><p class="tag blue">程序段</p><h3>PC 进入 PSRAM 后</h3><p>适合回答“CPU 跑程序本身有多快”。RTL 在 <code>pc[31]</code> 第一次为 1 时清零计数器。</p></div>
+  </div>
+</section>
+
+<section class="section" id="data">
+  <p class="kicker">2 · DATA</p>
+  <h2>本机实测</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>程序</th><th>平台 / 段</th><th>cycles</th><th>instret</th><th>IPC</th></tr></thead>
+    <tbody>
+      <tr><td>hello</td><td>独立 NPC</td><td>79,686</td><td>30,467</td><td>0.382</td></tr>
+      <tr><td>hello</td><td>SoC 全程 k=1</td><td>155,917,880</td><td>749,894</td><td>0.0048</td></tr>
+      <tr><td>hello</td><td>SoC 程序段 k=1</td><td>1,180,492</td><td>10,591</td><td>0.008</td></tr>
+      <tr><td>hello</td><td>SoC 程序段 k=2</td><td>2,339,802</td><td>10,591</td><td>0.004</td></tr>
+      <tr><td>csr</td><td>独立 NPC</td><td>2,311,576</td><td>910,991</td><td>0.394</td></tr>
+      <tr><td>csr</td><td>SoC 全程</td><td>265,801,034</td><td>1,717,708</td><td>0.0065</td></tr>
+      <tr><td>100.blockchain(test)</td><td>独立 NPC</td><td>44,547,695</td><td>17,003,164</td><td>0.382</td></tr>
+      <tr><td>100.blockchain(test)</td><td>SoC 程序段</td><td>248,938,531</td><td>2,113,521</td><td>0.008</td></tr>
+      <tr><td>100.blockchain(test)</td><td>SoC 全程</td><td>451,758,434</td><td>3,082,618</td><td>0.006</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><strong>blockchain 的 SoC 运行：</strong>archbench 的预编译 ELF 是 minirv-npc 版本；直接上 SoC 会卡在旧 UART 状态地址和 0x20000000 timer。本次用两处二进制补丁（<code>putch</code> 改读 16550 LSR 0x10000005 bit5，<code>__am_timer_uptime</code> 改读 mcycle）并用 <code>insert-arg.py</code> 注入 <code>mainargs=test</code> 后跑通。补丁只用于测试旧 ELF，不是 RTL 改动。</div>
+</section>
+
+<section class="section" id="k">
+  <p class="kicker">3 · K RATIO</p>
+  <h2>倍频把 cycles 也放大了</h2>
+  <figure class="figure"><div class="scroll">
+    <svg viewBox="0 0 1040 300" role="img" aria-label="k ratio cycles">
+      <text x="18" y="34" class="d-label">hello SoC cycles</text>
+      <rect x="150" y="60" width="250" height="46" rx="8" class="d-box am"/>
+      <text x="275" y="88" text-anchor="middle" class="d-strong">k=1: 155.9M</text>
+      <rect x="150" y="130" width="500" height="46" rx="8" class="d-box hw"/>
+      <text x="400" y="158" text-anchor="middle" class="d-strong">k=2: 310.3M</text>
+      <rect x="150" y="200" width="250" height="46" rx="8" class="d-box"/>
+      <text x="275" y="228" text-anchor="middle" class="d-strong">program k=1: 1.18M</text>
+      <rect x="150" y="250" width="500" height="30" rx="8" class="d-box"/>
+      <text x="400" y="270" text-anchor="middle" class="d-strong">program k=2: 2.34M</text>
+      <text x="150" y="290" class="d-small">same instruction count, twice the cycles → IPC halves</text>
+    </svg>
+  </div><figcaption>k=2 时 CPU 每个 SoC 周期执行两次，但 Flash/PSRAM/APB 还是 25MHz；每次等待在 CPU 周期里变成两倍，所以总 cycles 约等于 2 倍。</figcaption></figure>
+  <p>执行时间 = <code>cycles / (k × 25MHz)</code>。如果 cycles 随 k 成比例增长，执行时间不变；如果 cycles 增长超过 k，提频反而更慢。本机 hello 的 k=1→2 正好是 cycles×2，说明程序已经被存储器延迟主导。</p>
+</section>
+
+<section class="section" id="why">
+  <p class="kicker">4 · WHY</p>
+  <h2>为什么提频不一定有用</h2>
+  <div class="grid3">
+    <div class="card"><p class="tag warm">存储器上限</p><h3>PSRAM 33MHz</h3><p>SoC 侧 25MHz 已接近 PSRAM 上限；CPU 500MHz 也只能等 25MHz 的存储器。</p></div>
+    <div class="card"><p class="tag warm">延迟按周期计</p><h3>等待被放大 k 倍</h3><p>一次 PSRAM 访问在 25MHz 下是 L 个 CPU 周期，在 500MHz 下是 20L 个 CPU 周期。</p></div>
+    <div class="card"><p class="tag warm">面积/功耗</p><h3>PLL 不是免费的</h3><p>高频需要 PLL、时钟树、更多缓冲；面积和功耗都上升，收益被存储器吃掉。</p></div>
+  </div>
+  <p>结论：<strong>先把总线/存储器访问次数降下来（缓存、突发、减少 load/store），再谈 CPU 提频</strong>。否则 k 从 1 加到 20，只是把同一段等待改成 20 倍长的 CPU 周期。</p>
+</section>
+
+<section class="section" id="cost">
+  <p class="kicker">5 · COST / AREA</p>
+  <h2>成本口径</h2>
+  <p>讲义给定：流片成本 <strong>30000 元/单位面积</strong>，综合面积约为芯片面积的 <strong>60%</strong>。若综合报告给出 CPU+SoC 面积 A，则：</p>
+<pre><code>die_area   ≈ A / 0.6
+flow_cost  ≈ 30000 × die_area = 50000 × A  (元)
+</code></pre>
+  <p>本机用 Yosys 对 <code>ysyx_00000000</code>（CPU，不含 PSRAM/Flash/总线）做通用门级综合，得到 <strong>4,974 cells</strong>（1,637 AND、1,999 NAND、512 DFFE 等）。这能作为相对面积/资源参考，但<strong>没有标准单元 liberty 和物理综合报告，不能直接换成 mm² 或元</strong>。真实成本要用 ECC/综合工具的 area report，按上面的 60%/30000 口径换算。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>项</th><th>值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>CPU 门级 cells</td><td>4,974</td><td>Yosys synth，不含存储器/外设</td></tr>
+      <tr><td>综合面积占 die</td><td>60%</td><td>讲义假设</td></tr>
+      <tr><td>流片单价</td><td>30000 元/面积单位</td><td>讲义假设</td></tr>
+      <tr><td>PSRAM 上限</td><td>33 MHz</td><td>SoC 25MHz 已接近</td></tr>
+      <tr><td>CPU 500MHz</td><td>k=20</td><td>25MHz × 20</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="section" id="cmd">
+  <p class="kicker">6 · COMMANDS</p>
+  <h2>复现</h2>
+<pre><code># hello k=1 / k=2
+HELLO=$PWD/ysyxSoC/ready-to-run/minirv/hello-minirv-ysyxsoc.bin
+./npc/minirv/soc/run_color.sh "$HELLO" +MAX_CYCLES=400000000 +K=1
+./npc/minirv/soc/run_color.sh "$HELLO" +MAX_CYCLES=800000000 +K=2
+
+# Yosys CPU 门级统计
+yosys -p "read_verilog -DSYNTHESIS npc/minirv/vsrc/base/*.v \
+  npc/minirv/vsrc/middle/*.v npc/minirv/vsrc/top/ysyx_00000000.v; \
+  synth -top ysyx_00000000; stat"</code></pre>
+</section>
+
+<footer class="footer"><p>相关：<a href="/william-lab/articles/ysyx-web-notes/13/">13 性能速记</a> · <a href="/william-lab/articles/ysyx-web-notes/14/">14 仿真效率</a> · <code>npc/minirv/soc/sim_main.cpp</code></p></footer>
+</div>
+
+</body>
+</html>

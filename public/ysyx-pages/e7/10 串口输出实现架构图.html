@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="从 trm.c 的 uart_init 与 putch 到 UART16550 寄存器、发送 FIFO 与 TX 引脚的分层架构图。">
+<title>串口输出实现架构图</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 78ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p { max-width: 80ch; color: var(--muted); }
+.section > p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .78rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
+}
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.card ul.plain { list-style: none; padding-left: 0; }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · UART16550 · 实现架构</p>
+    <h1>一次 putch 走过五层<br><span class="thin">从 trm.c 到 TX 引脚</span></h1>
+    <p class="lead">这个任务的交付物只有 <code>trm.c</code> 里的两个函数，但字符要走的路很长：AM 平台层 → NPC 的 load/store → SimpleBus → AXI4 → APB → UART16550 的寄存器、发送 FIFO 和发送状态机。这一页把这条路径、以及“等发送队列”背后的 RTL 条件画清楚。</p>
+    <ul class="facts">
+      <li><span class="val">0x1000_0000</span><span class="lab">UART 基址（8 字节）</span></li>
+      <li><span class="val">13</span><span class="lab">25 MHz / 115200 的除数</span></li>
+      <li><span class="val">0x83 → 0x03</span><span class="lab">LCR：先开 DLAB 再关</span></li>
+      <li><span class="val">16 × 8</span><span class="lab">发送 FIFO</span></li>
+      <li><span class="val">bit 5</span><span class="lab">LSR.THRE</span></li>
+      <li><span class="val">25 MHz</span><span class="lab">NPC_CPU_FREQ</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#layers">01 五层总览</a>
+    <a href="#addr">02 地址与字节通道</a>
+    <a href="#regs">03 寄存器与 DLAB</a>
+    <a href="#init">04 初始化顺序</a>
+    <a href="#putch">05 等待发送队列</a>
+    <a href="#timing">06 写一个字节的时序</a>
+    <a href="#pitfalls">07 实测与坑</a>
+  </nav>
+
+  <section class="section" id="layers">
+    <p class="kicker">01 / 五层总览</p>
+    <h2>五层，两个函数</h2>
+    <p>任务只要求改 <code>trm.c</code> 的两个函数：一个在 <code>main</code> 之前设好除数，一个在每次输出前等发送队列。但字符从 C 代码走到 TX 引脚要经过五层，每一层的接口和地址都标在图上。青色是你要写的软件，橙色是 ysyxSoC 已经给好的硬件。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 710" role="img" aria-label="分层路径：hello.c 经 AM、NPC 核心、SimpleBus、AXI4 与 APB，到 UART16550 的寄存器、FIFO、发送器和 TX 引脚">
+          <text x="56" y="26" class="d-small d-accent">APPLICATION · ABSTRACT MACHINE  (you write this)</text>
+
+          <rect x="56" y="40" width="150" height="62" rx="10" class="d-box am"/>
+          <text x="131" y="68" text-anchor="middle" class="d-title">start.S</text>
+          <text x="131" y="86" text-anchor="middle" class="d-small">_start</text>
+
+          <rect x="230" y="40" width="180" height="62" rx="10" class="d-box am"/>
+          <text x="320" y="68" text-anchor="middle" class="d-title">trm.c</text>
+          <text x="320" y="86" text-anchor="middle" class="d-small">_trm_init()</text>
+
+          <rect x="434" y="40" width="170" height="62" rx="10" class="d-box am"/>
+          <text x="519" y="68" text-anchor="middle" class="d-title">trm.c</text>
+          <text x="519" y="86" text-anchor="middle" class="d-small">uart_init()</text>
+
+          <line x1="206" y1="71" x2="226" y2="71" class="d-arrow" marker-end="url(#arrow-teal)"/>
+          <line x1="410" y1="71" x2="430" y2="71" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <rect x="56" y="120" width="150" height="62" rx="10" class="d-box am"/>
+          <text x="131" y="148" text-anchor="middle" class="d-title">hello.c</text>
+          <text x="131" y="166" text-anchor="middle" class="d-small">main()</text>
+
+          <rect x="230" y="120" width="150" height="62" rx="10" class="d-box am"/>
+          <text x="305" y="148" text-anchor="middle" class="d-title">klib</text>
+          <text x="305" y="166" text-anchor="middle" class="d-small">printf()</text>
+
+          <rect x="404" y="120" width="170" height="62" rx="10" class="d-box am"/>
+          <text x="489" y="148" text-anchor="middle" class="d-title">trm.c</text>
+          <text x="489" y="166" text-anchor="middle" class="d-small">putch(char)</text>
+
+          <line x1="206" y1="151" x2="226" y2="151" class="d-arrow" marker-end="url(#arrow-teal)"/>
+          <line x1="380" y1="151" x2="400" y2="151" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <path d="M320,102 V112 H131 V118" class="d-arrow-gray" marker-end="url(#arrow-gray)"/>
+
+          <rect x="660" y="56" width="404" height="120" rx="12" class="d-box"/>
+          <text x="862" y="86" text-anchor="middle" class="d-title">8-bit MMIO access</text>
+          <text x="862" y="108" text-anchor="middle" class="d-small">base 0x1000_0000, offset 0..7</text>
+          <text x="862" y="128" text-anchor="middle" class="d-small">sb to THR / lbu from LSR</text>
+          <text x="862" y="148" text-anchor="middle" class="d-small">total address space: 8 bytes</text>
+
+          <line x1="604" y1="71" x2="656" y2="71" class="d-arrow" marker-end="url(#arrow-teal)"/>
+          <line x1="574" y1="151" x2="656" y2="151" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <text x="1064" y="292" text-anchor="end" class="d-small d-warm">INTERCONNECT · ysyxSoC  (given)</text>
+
+          <path d="M862,176 V192 H136 V302" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <rect x="56" y="304" width="160" height="58" rx="10" class="d-box hw"/>
+          <text x="136" y="329" text-anchor="middle" class="d-title">NPC core</text>
+          <text x="136" y="347" text-anchor="middle" class="d-small">IFU · LSU</text>
+
+          <rect x="240" y="304" width="170" height="58" rx="10" class="d-box hw"/>
+          <text x="325" y="329" text-anchor="middle" class="d-title">SimpleBus</text>
+          <text x="325" y="347" text-anchor="middle" class="d-small">reqValid / respValid</text>
+
+          <rect x="434" y="304" width="150" height="58" rx="10" class="d-box hw"/>
+          <text x="509" y="329" text-anchor="middle" class="d-title">MemBridge</text>
+          <text x="509" y="347" text-anchor="middle" class="d-small">SimpleBus → AXI4</text>
+
+          <rect x="608" y="304" width="140" height="58" rx="10" class="d-box hw"/>
+          <text x="678" y="329" text-anchor="middle" class="d-title">AXI4 Xbar</text>
+          <text x="678" y="347" text-anchor="middle" class="d-small">address decode</text>
+
+          <rect x="772" y="304" width="140" height="58" rx="10" class="d-box hw"/>
+          <text x="842" y="329" text-anchor="middle" class="d-title">AXI4ToAPB</text>
+          <text x="842" y="347" text-anchor="middle" class="d-small">AXI4 → APB3</text>
+
+          <rect x="936" y="304" width="128" height="58" rx="10" class="d-box hw"/>
+          <text x="1000" y="329" text-anchor="middle" class="d-title">APB Fanout</text>
+          <text x="1000" y="347" text-anchor="middle" class="d-small">PSEL per device</text>
+
+          <line x1="216" y1="333" x2="238" y2="333" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="410" y1="333" x2="432" y2="333" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="584" y1="333" x2="606" y2="333" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="748" y1="333" x2="770" y2="333" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="912" y1="333" x2="934" y2="333" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+
+          <text x="608" y="388" class="d-small">AXI4 buffer, user yanker and CDC bridge omitted here</text>
+
+          <text x="1064" y="420" text-anchor="end" class="d-small d-warm">UART16550 · perip/uart16550/rtl  (given)</text>
+
+          <rect x="56" y="432" width="190" height="84" rx="10" class="d-box hw"/>
+          <text x="151" y="456" text-anchor="middle" class="d-title">uart_top_apb</text>
+          <text x="151" y="474" text-anchor="middle" class="d-small">PSEL · PENABLE</text>
+          <text x="151" y="490" text-anchor="middle" class="d-small">reg_adr = paddr[2:0]</text>
+          <text x="151" y="506" text-anchor="middle" class="d-small">lane = paddr[1:0]</text>
+
+          <rect x="286" y="432" width="200" height="84" rx="10" class="d-box hw"/>
+          <text x="386" y="456" text-anchor="middle" class="d-title">uart_regs</text>
+          <text x="386" y="474" text-anchor="middle" class="d-small">8 regs + DLAB mux</text>
+          <text x="386" y="490" text-anchor="middle" class="d-small">LCR · LSR · DLL/DLM</text>
+          <text x="386" y="506" text-anchor="middle" class="d-small">divisor counter</text>
+
+          <rect x="526" y="432" width="190" height="84" rx="10" class="d-box hw"/>
+          <text x="621" y="456" text-anchor="middle" class="d-title">uart_tfifo</text>
+          <text x="621" y="474" text-anchor="middle" class="d-small">16 × 8 bytes</text>
+          <text x="621" y="490" text-anchor="middle" class="d-small">count[4:0]</text>
+          <text x="621" y="506" text-anchor="middle" class="d-small">push / pop</text>
+
+          <rect x="756" y="432" width="190" height="84" rx="10" class="d-box hw"/>
+          <text x="851" y="456" text-anchor="middle" class="d-title">uart_transmitter</text>
+          <text x="851" y="474" text-anchor="middle" class="d-small">enable = 1 tick / 13 clk</text>
+          <text x="851" y="490" text-anchor="middle" class="d-small">idle→pop→start</text>
+          <text x="851" y="506" text-anchor="middle" class="d-small">→D0..D7→stop</text>
+
+          <rect x="986" y="449" width="78" height="50" rx="8" class="d-box hw"/>
+          <text x="1025" y="471" text-anchor="middle" class="d-title">uart_tx</text>
+          <text x="1025" y="488" text-anchor="middle" class="d-small">pad</text>
+
+          <line x1="246" y1="474" x2="284" y2="474" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="486" y1="474" x2="524" y2="474" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="716" y1="474" x2="754" y2="474" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="946" y1="474" x2="984" y2="474" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+
+          <rect x="526" y="556" width="190" height="52" rx="8" class="d-box sim"/>
+          <text x="621" y="578" text-anchor="middle" class="d-title">simulation only</text>
+          <text x="621" y="596" text-anchor="middle" class="d-small">$write %c on push</text>
+          <line x1="621" y1="516" x2="621" y2="554" class="d-arrow-gray" marker-end="url(#arrow-gray)"/>
+
+          <text x="56" y="636" class="d-small d-warm">OUTSIDE THE CHIP</text>
+
+          <rect x="490" y="644" width="230" height="52" rx="8" class="d-box sim"/>
+          <text x="605" y="666" text-anchor="middle" class="d-title">sim console</text>
+          <text x="605" y="684" text-anchor="middle" class="d-small">stdout · uart.log</text>
+          <line x1="621" y1="608" x2="621" y2="642" class="d-arrow-gray" marker-end="url(#arrow-gray)"/>
+
+          <rect x="756" y="644" width="190" height="52" rx="8" class="d-box hw"/>
+          <text x="851" y="666" text-anchor="middle" class="d-title">USB-UART bridge</text>
+          <text x="851" y="684" text-anchor="middle" class="d-small">host terminal</text>
+          <path d="M1025,499 V648 H952" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+        </svg>
+      </div>
+      <figcaption>从 hello 到 TX 引脚。地址在 CPU 侧是一个 8 位 MMIO 访问（<code>0x1000_0000 + 0..7</code>）；到设备侧被拆成寄存器号 <code>paddr[2:0]</code> 和字节通道 <code>paddr[1:0]</code>。虚线是 <code>_trm_init</code> 的调用顺序：先 <code>uart_init</code>，再 <code>main</code>。仿真里字符在 push 进 FIFO 时就打印，不必等 TX 引脚。</figcaption>
+    </figure>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">software</p>
+        <h3>软件侧只管两件事</h3>
+        <p><code>uart_init</code> 写 5 次寄存器；<code>putch</code> 读 LSR 等 bit5，再写 THR。地址都是 <code>0x1000_0000</code> 的字节偏移。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">hardware</p>
+        <h3>硬件侧不改一行</h3>
+        <p>NPC 的 LSU 发出 <code>sb</code> / <code>lbu</code>，经 SimpleBus、MemBridge、AXI4、APB 到达 UART。寄存器、FIFO、发送状态机都是现成的。</p>
+      </div>
+      <div class="card">
+        <p class="tag">simulation</p>
+        <h3>仿真里有两条输出</h3>
+        <p>字符在 <code>tf_push</code> 时由 <code>__UART_TO_CONSOLE__</code> 的 <code>$write</code> 打印；真实的 <code>uart_tx</code> 引脚也同时在发，但只有上板才看得到。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">clock</p>
+        <h3>25 MHz 是任务假设</h3>
+        <p>UART 与 APB 同用系统时钟，<code>minirv-ysyxsoc.mk</code> 里 <code>NPC_CPU_FREQ := 25000000</code>；仿真默认 CPU 与 SoC 同频。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="addr">
+    <p class="kicker">02 / 地址与字节通道</p>
+    <h2>8 个字节，落在 32 位总线的哪条通道上</h2>
+    <p>UART 只占 <code>0x1000_0000</code> 开始的 8 个字节（<code>SoC.scala</code> 里 <code>APBUart16550</code> 的地址区间是 <code>0x1000_0000 + 0x8</code>）。APB 一次传 32 位，所以设备端用地址低 3 位选寄存器，写的时候还要用低 2 位选是哪一条字节通道。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 340" role="img" aria-label="地址译码与字节通道：paddr 低三位选寄存器，低两位选 32 位数据中的一条字节通道">
+          <rect x="56" y="104" width="180" height="86" rx="10" class="d-box hw"/>
+          <text x="146" y="130" text-anchor="middle" class="d-title">NPC core</text>
+          <text x="146" y="150" text-anchor="middle" class="d-small">LSU load / store</text>
+          <text x="146" y="168" text-anchor="middle" class="d-small">paddr = 0x1000_0005</text>
+
+          <line x1="236" y1="147" x2="264" y2="147" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <text x="250" y="139" text-anchor="middle" class="d-small">APB3</text>
+
+          <rect x="268" y="44" width="440" height="250" rx="12" class="d-box"/>
+          <text x="288" y="70" class="d-title">uart_top_apb</text>
+          <text x="288" y="96" class="d-small">reg_adr = paddr[2:0] = 5   →  LSR</text>
+          <text x="288" y="114" class="d-small">lane    = paddr[1:0] = 1   →  [15:8]</text>
+
+          <rect x="288" y="134" width="86" height="40" rx="6" class="d-box"/>
+          <text x="331" y="151" text-anchor="middle" class="d-small">lane 3</text>
+          <text x="331" y="167" text-anchor="middle" class="d-small">[31:24]</text>
+
+          <rect x="378" y="134" width="86" height="40" rx="6" class="d-box"/>
+          <text x="421" y="151" text-anchor="middle" class="d-small">lane 2</text>
+          <text x="421" y="167" text-anchor="middle" class="d-small">[23:16]</text>
+
+          <rect x="468" y="134" width="86" height="40" rx="6" class="d-box am"/>
+          <text x="511" y="151" text-anchor="middle" class="d-small">lane 1</text>
+          <text x="511" y="167" text-anchor="middle" class="d-small">[15:8]</text>
+
+          <rect x="558" y="134" width="86" height="40" rx="6" class="d-box"/>
+          <text x="601" y="151" text-anchor="middle" class="d-small">lane 0</text>
+          <text x="601" y="167" text-anchor="middle" class="d-small">[7:0]</text>
+
+          <line x1="511" y1="174" x2="511" y2="184" class="d-arrow" marker-end="url(#arrow-teal)"/>
+          <text x="288" y="200" class="d-small">→ reg_dat8_w → wb_dat_i (one byte only)</text>
+          <text x="288" y="222" class="d-small">read: in_prdata = {4{reg_dat8_r}}</text>
+          <text x="288" y="242" class="d-small">→ every lane returns the same byte</text>
+          <text x="288" y="264" class="d-small">write commits in the APB setup phase</text>
+
+          <line x1="708" y1="147" x2="736" y2="147" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+
+          <rect x="740" y="100" width="200" height="94" rx="10" class="d-box hw"/>
+          <text x="840" y="126" text-anchor="middle" class="d-title">uart_regs</text>
+          <text x="840" y="146" text-anchor="middle" class="d-small">5 → LSR (status)</text>
+          <text x="840" y="164" text-anchor="middle" class="d-small">0 → THR (data)</text>
+          <text x="840" y="182" text-anchor="middle" class="d-small">2 → FCR (control)</text>
+
+          <text x="56" y="322" class="d-small">uart0: 0x1000_0000 .. 0x1000_0007   (8 bytes, AddrSpace in SoC.scala)</text>
+        </svg>
+      </div>
+      <figcaption>写：<code>paddr[1:0]</code> 选中的那条 <code>pwdata</code> 字节被送到 <code>reg_dat8_w</code>。读：设备的 8 位数据被复制到四条通道，<code>lbu</code> 和 <code>lw</code> 都能拿到同一个字节（但这是这颗 RTL 的行为，不要依赖）。</figcaption>
+    </figure>
+
+    <div class="note">
+      <strong>旧代码卡死的两个原因。</strong> 地址读错了：简单模型的状态在 <code>0x1000_0004</code>，16550 的 LSR 在 <code>0x1000_0005</code>。位也读错了：不是 bit0，而是 bit5（THRE）。两处都改对，<code>putch</code> 才会从死循环里出来。
+    </div>
+  </section>
+
+  <section class="section" id="regs">
+    <p class="kicker">03 / 寄存器与 DLAB</p>
+    <h2>偏移 0 和 1 的含义由 LCR[7] 决定</h2>
+    <p>16550 只有 8 个寄存器号，却要塞下 10 个寄存器，办法是复用：<code>DLAB=1</code> 时，偏移 0/1 变成除数的低/高字节（DLL/DLM）；<code>DLAB=0</code> 时才是数据口和中断使能寄存器。DLAB 本身是 LCR 的 bit7。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 335" role="img" aria-label="DLAB 复用：LCR 的 bit7 决定偏移 0 和 1 指向数据寄存器还是除数寄存器">
+          <rect x="56" y="104" width="170" height="70" rx="10" class="d-box am"/>
+          <text x="141" y="130" text-anchor="middle" class="d-title">APB access</text>
+          <text x="141" y="150" text-anchor="middle" class="d-small">off 0 or off 1</text>
+
+          <line x1="226" y1="139" x2="256" y2="139" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <rect x="268" y="70" width="160" height="140" rx="10" class="d-box hw"/>
+          <text x="348" y="128" text-anchor="middle" class="d-title">MUX</text>
+          <text x="348" y="148" text-anchor="middle" class="d-small">sel = DLAB</text>
+          <text x="348" y="168" text-anchor="middle" class="d-small">8-bit data</text>
+
+          <line x1="428" y1="100" x2="466" y2="100" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="428" y1="180" x2="466" y2="180" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+
+          <rect x="470" y="66" width="260" height="68" rx="10" class="d-box"/>
+          <text x="600" y="92" text-anchor="middle" class="d-title">DLAB = 0</text>
+          <text x="600" y="112" text-anchor="middle" class="d-small">THR / RBR · IER</text>
+
+          <rect x="470" y="162" width="260" height="68" rx="10" class="d-box"/>
+          <text x="600" y="188" text-anchor="middle" class="d-title">DLAB = 1</text>
+          <text x="600" y="208" text-anchor="middle" class="d-small">DLL · DLM (divisor)</text>
+
+          <rect x="268" y="250" width="230" height="64" rx="10" class="d-box am"/>
+          <text x="383" y="276" text-anchor="middle" class="d-title">LCR @ off 3</text>
+          <text x="383" y="294" text-anchor="middle" class="d-small">bit 7 = DLAB</text>
+          <line x1="348" y1="250" x2="348" y2="214" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+
+          <rect x="770" y="66" width="294" height="200" rx="10" class="d-box"/>
+          <text x="786" y="92" class="d-title">DLAB window</text>
+          <text x="786" y="118" class="d-small">0x83  = 8N1 | DLAB = 1</text>
+          <text x="786" y="138" class="d-small">   DLL ← 13   (off 0)</text>
+          <text x="786" y="158" class="d-small">   DLM ← 0    (off 1)</text>
+          <text x="786" y="178" class="d-small">0x03  = 8N1 | DLAB = 0</text>
+          <text x="786" y="198" class="d-small">   THR ← ch   (off 0)</text>
+          <text x="786" y="218" class="d-small">   LSR  read  (off 5)</text>
+
+          <text x="470" y="250" class="d-small">offsets 2..7 have no alias</text>
+        </svg>
+      </div>
+      <figcaption>DLAB 是 LCR 的 bit7。初始化先写 <code>0x83</code> 把它置 1，写完备除数再写 <code>0x03</code> 清掉；少了最后一步，后面的字符会写进 DLL。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>偏移</th><th>DLAB = 0 读</th><th>DLAB = 0 写</th><th>DLAB = 1</th><th>本任务</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>RBR</td><td>THR</td><td>DLL</td><td>初始化写 13；<code>putch</code> 写字符</td></tr>
+          <tr><td>1</td><td>IER</td><td>IER</td><td>DLM</td><td>初始化写 0</td></tr>
+          <tr><td>2</td><td>IIR</td><td>FCR</td><td>—</td><td>初始化写 <code>0x07</code></td></tr>
+          <tr><td>3</td><td>LCR</td><td>LCR</td><td>LCR</td><td><code>0x83</code> → <code>0x03</code></td></tr>
+          <tr><td>4</td><td>MCR</td><td>MCR</td><td>—</td><td>不用</td></tr>
+          <tr><td>5</td><td>LSR</td><td>—</td><td>LSR</td><td><code>putch</code> 轮询 bit5</td></tr>
+          <tr><td>6</td><td>MSR</td><td>—</td><td>—</td><td>不用</td></tr>
+          <tr><td>7</td><td>SCR</td><td>SCR</td><td>SCR</td><td>不用</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>0x83 和 0x03 只是 DLAB 不同。</strong> <code>[1:0]=11</code> 表示 8 位数据，<code>[2]=0</code> 表示 1 位停止位。置 1 的那一版多了一个 bit7（<code>0x80</code>），帧格式没变，所以写除数的前后各写一次 LCR 是最直接的写法。
+    </div>
+  </section>
+
+  <section class="section" id="init">
+    <p class="kicker">04 / 初始化顺序</p>
+    <h2>五次寄存器写，必须在 main 之前</h2>
+    <p><code>_trm_init</code> 在调用 <code>main</code> 之前调用 <code>uart_init</code>。顺序不能换：除数必须在 DLAB=1 的窗口里写，FCR 放到最后清 FIFO。少写任何一步的症状都很明确——没有输出。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 220" role="img" aria-label="初始化五步：先置 DLAB 写除数，再清 DLAB，最后配置 FIFO">
+          <text x="56" y="38" class="d-small">once, in _trm_init, before main()</text>
+
+          <rect x="56" y="54" width="180" height="112" rx="10" class="d-box am"/>
+          <text x="68" y="74" class="d-small d-accent">STEP 1</text>
+          <text x="146" y="100" text-anchor="middle" class="d-title">LCR ← 0x83</text>
+          <text x="146" y="122" text-anchor="middle" class="d-small">off 3</text>
+          <text x="146" y="140" text-anchor="middle" class="d-small">DLAB = 1 · 8N1</text>
+          <text x="146" y="158" text-anchor="middle" class="d-small">open the latch</text>
+
+          <rect x="260" y="54" width="180" height="112" rx="10" class="d-box hw"/>
+          <text x="272" y="74" class="d-small d-warm">STEP 2</text>
+          <text x="350" y="100" text-anchor="middle" class="d-title">DLL ← 13</text>
+          <text x="350" y="122" text-anchor="middle" class="d-small">off 0</text>
+          <text x="350" y="140" text-anchor="middle" class="d-small">25 MHz / 115200</text>
+          <text x="350" y="158" text-anchor="middle" class="d-small">divisor = 13</text>
+
+          <rect x="464" y="54" width="180" height="112" rx="10" class="d-box hw"/>
+          <text x="476" y="74" class="d-small d-warm">STEP 3</text>
+          <text x="554" y="100" text-anchor="middle" class="d-title">DLM ← 0</text>
+          <text x="554" y="122" text-anchor="middle" class="d-small">off 1</text>
+          <text x="554" y="140" text-anchor="middle" class="d-small">high byte</text>
+          <text x="554" y="158" text-anchor="middle" class="d-small">divisor = 13</text>
+
+          <rect x="668" y="54" width="180" height="112" rx="10" class="d-box am"/>
+          <text x="680" y="74" class="d-small d-accent">STEP 4</text>
+          <text x="758" y="100" text-anchor="middle" class="d-title">LCR ← 0x03</text>
+          <text x="758" y="122" text-anchor="middle" class="d-small">off 3</text>
+          <text x="758" y="140" text-anchor="middle" class="d-small">DLAB = 0 · 8N1</text>
+          <text x="758" y="158" text-anchor="middle" class="d-small">close the latch</text>
+
+          <rect x="872" y="54" width="180" height="112" rx="10" class="d-box hw"/>
+          <text x="884" y="74" class="d-small d-warm">STEP 5</text>
+          <text x="962" y="100" text-anchor="middle" class="d-title">FCR ← 0x07</text>
+          <text x="962" y="122" text-anchor="middle" class="d-small">off 2</text>
+          <text x="962" y="140" text-anchor="middle" class="d-small">enable FIFO</text>
+          <text x="962" y="158" text-anchor="middle" class="d-small">clear both FIFOs</text>
+
+          <line x1="236" y1="110" x2="258" y2="110" class="d-arrow" marker-end="url(#arrow-teal)"/>
+          <line x1="440" y1="110" x2="462" y2="110" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="644" y1="110" x2="666" y2="110" class="d-arrow-warm" marker-end="url(#arrow-warm)"/>
+          <line x1="848" y1="110" x2="870" y2="110" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <text x="56" y="196" class="d-small">DLAB = LCR[7]: DLL and DLM are reachable only inside the 0x83 .. 0x03 window</text>
+        </svg>
+      </div>
+      <figcaption>五步初始化。<code>0x83</code> 打开 DLAB，<code>0x03</code> 关上；窗外的两次写在 0x1000_0000 和 0x1000_0001 上，窗口内的两次也在同一对地址上，但落到 DLL/DLM。</figcaption>
+    </figure>
+
+<pre><code>static void uart_init(void) {
+  volatile unsigned char *base = (volatile unsigned char *)0x10000000ul;
+  base[3] = 0x83;
+  base[0] = 13;
+  base[1] = 0;
+  base[3] = 0x03;
+  base[2] = 0x07;
+}</code></pre>
+
+    <div class="note">
+      <strong>除数为什么是 13。</strong> <code>divisor = 25e6 / (115200 × 16) = 13.56</code>，取整 13。实际波特率 <code>25e6 / (13 × 16) = 120192</code>，误差 +4.33%，8N1 完全能容忍。换 57600 时除数是 27，误差降到 +0.47%；若 UART 时钟是 50 MHz，115200 也对应 27。
+    </div>
+  </section>
+
+  <section class="section" id="putch">
+    <p class="kicker">05 / 等待发送队列</p>
+    <h2>“未满”在这颗 RTL 里等于“空且等过一个字符”</h2>
+    <p>任务说“发送队列未满才写”。<code>uart_regs.v</code> 的 LSR bit5（THRE）比“未满”更严格：它要求发送 FIFO 的计数为 0，并且已经过了写空 FIFO 之后的一个字符等待时间。软件只要轮询这一位，写太快的问题就不会发生。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 340" role="img" aria-label="putch 的轮询循环，以及 LSR bit5 在 uart_regs 中的产生条件">
+          <rect x="56" y="30" width="180" height="46" rx="10" class="d-box am"/>
+          <text x="146" y="58" text-anchor="middle" class="d-title">putch(ch)</text>
+          <line x1="146" y1="76" x2="146" y2="102" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <rect x="56" y="106" width="180" height="46" rx="10" class="d-box am"/>
+          <text x="146" y="134" text-anchor="middle" class="d-title">lbu LSR (+5)</text>
+          <line x1="146" y1="152" x2="146" y2="184" class="d-arrow" marker-end="url(#arrow-teal)"/>
+
+          <polygon points="146,188 266,236 146,284 26,236" class="d-box"/>
+          <text x="146" y="241" text-anchor="middle" class="d-small">bit5 set?</text>
+
+          <path d="M26,236 H14 V129 H52" class="d-arrow-gray" marker-end="url(#arrow-gray)"/>
+          <text x="20" y="220" class="d-small">no</text>
+
+          <line x1="266" y1="236" x2="314" y2="236" class="d-arrow" marker-end="url(#arrow-teal)"/>
+          <text x="276" y="226" class="d-small">yes</text>
+
+          <rect x="318" y="212" width="190" height="46" rx="10" class="d-box am"/>
+          <text x="413" y="240" text-anchor="middle" class="d-title">sb THR (+0) ← ch</text>
+
+          <line x1="508" y1="235" x2="534" y2="235" class="d-arrow" marker-end="url(#arrow-teal)"/>
+          <rect x="538" y="212" width="110" height="46" rx="10" class="d-box"/>
+          <text x="593" y="240" text-anchor="middle" class="d-title">return</text>
+
+          <rect x="700" y="24" width="364" height="290" rx="12" class="d-box hw"/>
+          <text x="716" y="52" class="d-title">uart_regs.v — THRE</text>
+          <text x="716" y="84" class="d-small">lsr5 = (tf_count == 0) &amp;&amp; thre_set_en</text>
+          <text x="716" y="106" class="d-small">lsr5r &lt;= fifo_write ? 0 : lsr5r || rise(lsr5)</text>
+          <text x="716" y="128" class="d-small">thre_set_en = ~|block_cnt</text>
+          <text x="716" y="150" class="d-small">block_cnt &lt;= 143 after write to empty</text>
+          <text x="716" y="172" class="d-small">fifo_write = we &amp;&amp; addr==0 &amp;&amp; !dlab</text>
+          <text x="716" y="194" class="d-small">tf_count = TX FIFO fill level</text>
+          <line x1="716" y1="216" x2="1048" y2="216" class="d-grid"/>
+          <text x="716" y="240" class="d-strong">THRE = FIFO empty + one-char delay</text>
+          <text x="716" y="262" class="d-small">reading LSR does not clear it</text>
+          <text x="716" y="284" class="d-small">TX FIFO: 16 x 8 bytes</text>
+
+          <text x="56" y="320" class="d-small">every spin of the loop is at least one APB read</text>
+        </svg>
+      </div>
+      <figcaption>左：<code>putch</code> 的循环只做两件事——读 LSR 等 bit5，写 THR。右：bit5 由 <code>tf_count</code> 与 <code>block_cnt</code> 共同决定，<code>fifo_write</code> 会把它清 0，之后只有 FIFO 空且等待结束时才置回。</figcaption>
+    </figure>
+
+    <div class="card">
+      <p class="tag warm">rtl</p>
+      <h3>bit5 的四条规则</h3>
+      <ul>
+        <li><code>lsr5 = (tf_count == 0) &amp;&amp; thre_set_en</code>：FIFO 计数为 0 才有资格置位。</li>
+        <li><code>lsr5r</code> 是粘滞位：复位为 1，写 THR（<code>fifo_write</code>）清零，之后等 <code>lsr5</code> 上升沿。</li>
+        <li><code>block_cnt</code> 在“THRE=1 时写 THR”之后装入 143 个 enable 节拍（8N1 约 9 个 bit），数完才允许置位。</li>
+        <li>FIFO 满时 <code>push</code> 被丢弃并置 <code>overrun</code>，所以必须在写之前确认。</li>
+      </ul>
+    </div>
+
+<pre><code>void putch(char ch) {
+  volatile unsigned char *base = (volatile unsigned char *)0x10000000ul;
+  while ((base[5] &amp; 0x20) == 0) {
+  }
+  base[0] = ch;
+}</code></pre>
+
+    <div class="note">
+      <strong>吞吐是多少。</strong> 每写一个字节都要等一个字符时间，8N1 下一帧 10 bit，所以约 <code>120192 / 10 ≈ 12019</code> 字符每秒。把 16 深的 FIFO 填满再批量发，是另一种驱动方式，不是这个任务要求的 <code>putch</code>。
+    </div>
+  </section>
+
+  <section class="section" id="timing">
+    <p class="kicker">06 / 写一个字节的时序</p>
+    <h2>从 sb 到一根波形</h2>
+    <p>除数计数器把 25 MHz 分成 13 拍一个 enable 脉冲；发送器每 16 个 enable 走一个 bit，所以 bit 时间 <code>= 13 × 16 = 208</code> 拍 <code>= 8.32 µs</code>，一帧 10 bit 约 83.2 µs。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 440" role="img" aria-label="一次写 THR 的时序：THRE 下降，FIFO 计数变化，发送状态机走完一帧，THRE 在停止位附近恢复">
+          <text x="16" y="24" class="d-small d-accent">ONE THR WRITE, ONE FRAME</text>
+          <text x="1064" y="24" text-anchor="end" class="d-small">1 frame = 10 bits ≈ 83 µs</text>
+          <text x="400" y="48" class="d-small">enable = 1 pulse / 13 clk · bit = 16 enables</text>
+
+          <line x1="222" y1="36" x2="222" y2="404" class="d-grid"/>
+          <text x="228" y="44" class="d-small d-warm">write THR</text>
+
+          <text x="16" y="94" class="d-label">tf_push</text>
+          <path d="M170,96 H214 V78 H230 V96 H1064" class="d-wave"/>
+          <text x="236" y="88" class="d-small">1 clk</text>
+
+          <text x="16" y="154" class="d-label">LSR[5] THRE</text>
+          <path d="M170,138 H222 V156 H937 V138 H1064" class="d-arrow"/>
+          <text x="176" y="134" class="d-small">1</text>
+          <text x="600" y="172" class="d-small">0</text>
+          <text x="930" y="130" text-anchor="end" class="d-small d-accent">THRE returns here</text>
+
+          <text x="16" y="214" class="d-label">block_cnt</text>
+          <path d="M222,196 L937,240 H1064" class="d-wave"/>
+          <text x="228" y="190" class="d-small">143</text>
+          <text x="946" y="234" class="d-small">0</text>
+          <text x="400" y="186" class="d-small">143 ticks ≈ 9 bit times</text>
+
+          <text x="16" y="300" class="d-label">tstate</text>
+          <rect x="170" y="266" width="60" height="36" rx="4" class="d-box"/>
+          <text x="200" y="289" text-anchor="middle" class="d-small">idle</text>
+          <rect x="230" y="266" width="80" height="36" rx="4" class="d-box"/>
+          <text x="270" y="289" text-anchor="middle" class="d-small">start</text>
+          <rect x="310" y="266" width="640" height="36" rx="4" class="d-box"/>
+          <text x="630" y="289" text-anchor="middle" class="d-small">D0 .. D7</text>
+          <rect x="950" y="266" width="80" height="36" rx="4" class="d-box"/>
+          <text x="990" y="289" text-anchor="middle" class="d-small">stop</text>
+
+          <line x1="230" y1="262" x2="230" y2="392" class="d-grid"/>
+          <line x1="310" y1="262" x2="310" y2="392" class="d-grid"/>
+          <line x1="390" y1="262" x2="390" y2="392" class="d-grid"/>
+          <line x1="470" y1="262" x2="470" y2="392" class="d-grid"/>
+          <line x1="550" y1="262" x2="550" y2="392" class="d-grid"/>
+          <line x1="630" y1="262" x2="630" y2="392" class="d-grid"/>
+          <line x1="710" y1="262" x2="710" y2="392" class="d-grid"/>
+          <line x1="790" y1="262" x2="790" y2="392" class="d-grid"/>
+          <line x1="870" y1="262" x2="870" y2="392" class="d-grid"/>
+          <line x1="950" y1="262" x2="950" y2="392" class="d-grid"/>
+          <line x1="1030" y1="262" x2="1030" y2="392" class="d-grid"/>
+
+          <text x="16" y="375" class="d-label">uart_tx (pad)</text>
+          <path d="M170,358 H230 V380 H310 V358 H390 V380 H470 V358 H550 V380 H630 V358 H710 V380 H790 V358 H870 V380 H950 V358 H1064" class="d-wave"/>
+
+          <text x="270" y="406" text-anchor="middle" class="d-small">start</text>
+          <text x="350" y="406" text-anchor="middle" class="d-small">D0</text>
+          <text x="430" y="406" text-anchor="middle" class="d-small">D1</text>
+          <text x="510" y="406" text-anchor="middle" class="d-small">D2</text>
+          <text x="590" y="406" text-anchor="middle" class="d-small">D3</text>
+          <text x="670" y="406" text-anchor="middle" class="d-small">D4</text>
+          <text x="750" y="406" text-anchor="middle" class="d-small">D5</text>
+          <text x="830" y="406" text-anchor="middle" class="d-small">D6</text>
+          <text x="910" y="406" text-anchor="middle" class="d-small">D7</text>
+          <text x="990" y="406" text-anchor="middle" class="d-small">stop</text>
+        </svg>
+      </div>
+      <figcaption>写 THR 之后 THRE 立刻变低；FIFO 在发送器取走字节后就空了，但 LSR 要等 <code>block_cnt</code> 数完（约 9 个 bit）才把 THRE 拉高，正好落在停止位附近。下一个字节于是不会和上一帧重叠。</figcaption>
+    </figure>
+
+    <div class="note">
+      <strong>APB 的两个相位。</strong> <code>reg_we = PSEL &amp;&amp; !PENABLE &amp;&amp; PWRITE</code>，写发生在 setup 相位；读数据在 access 相位返回。所以 <code>putch</code> 每转一圈至少一次 APB 读，忙等不会占用总线之外的东西。
+    </div>
+  </section>
+
+  <section class="section" id="pitfalls">
+    <p class="kicker">07 / 实测与坑</p>
+    <h2>hello 的每个字符都出来了</h2>
+    <p>自编 hello 在 minirv-ysyxsoc 上完整输出（Hello、mainargs、HIT），soc 仿真 155,717,200 拍后正常停下。下面这些坑都是这一路上真实踩到的。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>现象</th><th>原因</th><th>改法</th></tr></thead>
+        <tbody>
+          <tr><td>程序卡在 while，无输出</td><td>状态读 <code>0x1000_0004</code> 或判 bit0</td><td>读 <code>0x1000_0005</code>，判 bit5</td></tr>
+          <tr><td>初始化后仍然无输出</td><td>只写了 <code>0x83</code>，没写回 <code>0x03</code></td><td>DLAB 关掉后再 <code>putch</code></td></tr>
+          <tr><td>字符写进了除数</td><td>DLAB 一直开着，偏移 0 是 DLL</td><td>同一处：补 <code>base[3] = 0x03</code></td></tr>
+          <tr><td>波特率对不上</td><td>除数取了 14，或 DLM 没清</td><td><code>13.56 → 13</code>，DLM 写 0</td></tr>
+          <tr><td>换平台后编译不过</td><td>平台宏写成了 <code>__PLATFORM_YSYXSOC_</code></td><td>只有一个尾下划线：<code>__PLATFORM_YSYXSOC</code></td></tr>
+          <tr><td>以为 FIFO 能攒满 16 个</td><td>THRE 等价于 FIFO 空</td><td>每字符等一帧，或另写批量驱动</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+<pre><code>make ARCH=minirv-ysyxsoc run mainargs=your-arg
+# 只改了 RTL 时，先重建仿真器
+make -C npc/minirv/soc</code></pre>
+
+    <div class="card" style="margin-top:20px">
+      <p class="tag">checklist</p>
+      <h3>验收看三点</h3>
+      <ul>
+        <li>hello 的每个字符按顺序出现，包括 <code>mainargs</code> 和最后的 <code>HIT</code>。</li>
+        <li>程序能走到 <code>halt</code>，不是被 <code>MAX_CYCLES</code> 掐断。</li>
+        <li>只改了 <code>trm.c</code>；RTL 和 SoC 一行没动。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="footer">
+    相关页面：<a href="09 UART16550与串口初始化.html">UART16550 与串口初始化</a>（帧、除数与寄存器）· <a href="08 自己写程序跑在SoC上.html">自己写程序跑在 SoC 上</a> · <a href="05 接入ysyxSoC.html">接入 ysyxSoC</a>。<br>
+    源码位置：<code>AM/abstract-machine/am/src/riscv/npc/trm.c</code>，<code>ysyxSoC/perip/uart16550/rtl/uart_regs.v</code>，<code>ysyxSoC/src/SoC.scala</code>。
+  </footer>
+</main>
+</body>
+</html>

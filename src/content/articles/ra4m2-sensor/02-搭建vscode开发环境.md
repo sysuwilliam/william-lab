@@ -97,8 +97,8 @@ pack:
             "servertype": "external",
             "gdbTarget": "localhost:3333", 
             // ---------------------------
-            "armToolchainPath": "D:/Renesas/RA/e2studio_v2025-12_fsp_v6.4.0/toolchains/gcc_arm/13.2.rel1/bin",
-            "gdbPath": "D:/Renesas/RA/e2studio_v2025-12_fsp_v6.4.0/toolchains/gcc_arm/13.2.rel1/bin/arm-none-eabi-gdb.exe",
+            "armToolchainPath": "C:/path/to/RA/e2studio_v2025-12_fsp_v6.4.0/toolchains/gcc_arm/13.2.rel1/bin",
+            "gdbPath": "C:/path/to/RA/e2studio_v2025-12_fsp_v6.4.0/toolchains/gcc_arm/13.2.rel1/bin/arm-none-eabi-gdb.exe",
             "svdFile": "${workspaceFolder}/ra_gen/R7FA4M2AD.svd"
         }
     ]

@@ -151,14 +151,14 @@ MCU sketch 中注册了两个 RPC 入口：
 在 Arduino UNO Q 的 Debian 环境中进入 MPU 目录：
 
 ```bash
-cd "D:\IEEE Project\PUEDC\视觉\UNO\矩形识别(双核)\mpu"
+cd "C:/path/to/PUEDC/视觉/UNO/矩形识别(双核)/mpu"
 python3 main.py
 ```
 
 也可以使用启动脚本：
 
 ```bash
-cd "D:\IEEE Project\PUEDC\视觉\UNO\矩形识别(双核)\mpu"
+cd "C:/path/to/PUEDC/视觉/UNO/矩形识别(双核)/mpu"
 ./run_host.sh
 ```
 

@@ -1,0 +1,1148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="E6 简易运行时环境的完整构建链、结构框图、模块职责、DiffTest 与性能评测。">
+<title>E6 运行时环境全图</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 72ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 76ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+pre .cm { color: var(--code-muted); }
+pre .ok { color: #86EFAC; }
+pre .warn { color: #FCD34D; }
+pre .accent { color: #7DD3C7; }
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E6 · 简易运行时环境</p>
+    <h1>从 C 程序<br><span class="thin">到 minirv NPC</span></h1>
+    <p class="lead">这份页面把 E6 的整条链子串起来：<strong>程序怎么编译、AM 怎么提供运行时、链接脚本怎么摆放内存、NPC 怎么取指执行、测试台怎么提供 UART 与时钟、DiffTest 怎么逐条对拍、benchmark 分数怎么从主机时间换成 NPC 周期。</strong> 既是一张结构图，也是一份可复现的构建记录。</p>
+    <ul class="facts">
+      <li><span class="val">38 / 38</span><span class="lab">riscv-tests RV32UI</span></li>
+      <li><span class="val">20 / 20</span><span class="lab">archbench test PASS</span></li>
+      <li><span class="val">35 / 36</span><span class="lab">cpu-tests（wrong 预期失败）</span></li>
+      <li><span class="val">10x</span><span class="lab">100MHz → 1GHz 分数</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#overview">01 总图</a>
+    <a href="#build">02 构建期</a>
+    <a href="#run">03 运行期</a>
+    <a href="#modules">04 模块职责</a>
+    <a href="#milestones">05 里程碑</a>
+    <a href="#difftest">06 DiffTest</a>
+    <a href="#perf">07 性能评测</a>
+    <a href="#pitfalls">08 坑与边界</a>
+    <a href="#reproduce">09 复现命令</a>
+  </nav>
+
+  <section class="section" id="overview">
+    <p class="kicker">01 / 总图</p>
+    <h2>五层结构：程序、AM、平台端口、NPC、测试台</h2>
+    <p class="section-intro">上层是软件，下层是硬件与仿真。构建期把上面三层变成一张 <code>.bin</code>；运行期由下面两层执行它。AM 是适配器，NPC 是处理器，测试台是舞台监督，DiffTest 是两个学生做同一张卷子。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 650" role="img" aria-label="E6 五层结构总图：程序、AM 运行时、平台端口与构建脚本、NPC RTL、测试台与 DiffTest">
+          <text x="20" y="16" class="d-label">软件 / 构建期</text>
+          <rect x="20" y="26" width="250" height="72" rx="11" class="d-box"></rect>
+          <text x="36" y="50" class="d-title">dummy / hello / fib</text>
+          <text x="36" y="70" class="d-small">C 程序与 klib 调用</text>
+          <text x="36" y="86" class="d-small">return 0 → halt(0)</text>
+
+          <rect x="290" y="26" width="250" height="72" rx="11" class="d-box"></rect>
+          <text x="306" y="50" class="d-title">riscv-tests</text>
+          <text x="306" y="70" class="d-small">RV32UI / 38 个测试</text>
+          <text x="306" y="86" class="d-small">编译期替换成 minirv</text>
+
+          <rect x="560" y="26" width="250" height="72" rx="11" class="d-box"></rect>
+          <text x="576" y="50" class="d-title">archbench</text>
+          <text x="576" y="70" class="d-small">20 个 benchmark + llama2</text>
+          <text x="576" y="86" class="d-small">test / train / ref / huge</text>
+
+          <rect x="830" y="26" width="250" height="72" rx="11" class="d-box"></rect>
+          <text x="846" y="50" class="d-title">FCEUX</text>
+          <text x="846" y="70" class="d-small">红白机模拟器 + thwaite.nes</text>
+          <text x="846" y="86" class="d-small">字符模式 128×60</text>
+
+          <line x1="550" y1="98" x2="550" y2="126" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="562" y="118" class="d-small">调用 AM API</text>
+
+          <rect x="20" y="130" width="250" height="92" rx="11" class="d-box am"></rect>
+          <text x="36" y="154" class="d-title">TRM</text>
+          <text x="36" y="174" class="d-small">_start / _trm_init / halt</text>
+          <text x="36" y="190" class="d-small">putch / main 调用</text>
+          <text x="36" y="208" class="d-small">栈、堆、出口</text>
+
+          <rect x="290" y="130" width="250" height="92" rx="11" class="d-box am"></rect>
+          <text x="306" y="154" class="d-title">IOE</text>
+          <text x="306" y="174" class="d-small">ioe_read / ioe_write</text>
+          <text x="306" y="190" class="d-small">时钟、键盘、显示…</text>
+          <text x="306" y="208" class="d-small">LUT 分发到平台函数</text>
+
+          <rect x="560" y="130" width="250" height="92" rx="11" class="d-box am"></rect>
+          <text x="576" y="154" class="d-title">klib</text>
+          <text x="576" y="174" class="d-small">printf / string / malloc</text>
+          <text x="576" y="190" class="d-small">minirv 用预编译归档</text>
+          <text x="576" y="208" class="d-small">printf → putch</text>
+
+          <rect x="830" y="130" width="250" height="92" rx="11" class="d-box"></rect>
+          <text x="846" y="154" class="d-title">CTE / VME / MPE</text>
+          <text x="846" y="174" class="d-small">异常、虚拟内存、多处理器</text>
+          <text x="846" y="190" class="d-small">E6 暂未使用</text>
+          <text x="846" y="208" class="d-small">保留接口</text>
+
+          <line x1="550" y1="222" x2="550" y2="250" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="562" y="242" class="d-small">平台实现</text>
+
+          <rect x="20" y="254" width="250" height="92" rx="11" class="d-box am"></rect>
+          <text x="36" y="278" class="d-title">start.S / trm.c</text>
+          <text x="36" y="298" class="d-small">设 sp，调 _trm_init</text>
+          <text x="36" y="314" class="d-small">halt: mv a0, code; ebreak</text>
+          <text x="36" y="332" class="d-small">putch: 轮询 UART 状态</text>
+
+          <rect x="290" y="254" width="250" height="92" rx="11" class="d-box am"></rect>
+          <text x="306" y="278" class="d-title">ioe.c / timer.c</text>
+          <text x="306" y="298" class="d-small">AM_TIMER_UPTIME</text>
+          <text x="306" y="314" class="d-small">0x20000000 / 0x20000004</text>
+          <text x="306" y="332" class="d-small">RTC 仍是占位</text>
+
+          <rect x="560" y="254" width="250" height="92" rx="11" class="d-box am"></rect>
+          <text x="576" y="278" class="d-title">scripts/*.mk</text>
+          <text x="576" y="298" class="d-small">ARCH 拆分 ISA / PLATFORM</text>
+          <text x="576" y="314" class="d-small">minirv-gcc / rv32e / ilp32e</text>
+          <text x="576" y="332" class="d-small">run 规则 → difftest / sim</text>
+
+          <rect x="830" y="254" width="250" height="92" rx="11" class="d-box am"></rect>
+          <text x="846" y="278" class="d-title">linker.ld</text>
+          <text x="846" y="298" class="d-small">.text @ 0x80000000</text>
+          <text x="846" y="314" class="d-small">stack 32 KiB / heap</text>
+          <text x="846" y="332" class="d-small">_pmem_start / _entry_offset</text>
+
+          <line x1="550" y1="346" x2="550" y2="376" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="562" y="368" class="d-small">编译、链接 → .bin</text>
+
+          <rect x="20" y="380" width="160" height="88" rx="10" class="d-box hw"></rect>
+          <text x="100" y="405" class="d-title" text-anchor="middle">IFU</text>
+          <text x="100" y="425" class="d-small" text-anchor="middle">PC / pc+4</text>
+          <text x="100" y="442" class="d-small" text-anchor="middle">跳转选择</text>
+          <text x="100" y="459" class="d-small" text-anchor="middle">复位 0x80000000</text>
+
+          <rect x="194" y="380" width="160" height="88" rx="10" class="d-box hw"></rect>
+          <text x="274" y="405" class="d-title" text-anchor="middle">IDU</text>
+          <text x="274" y="425" class="d-small" text-anchor="middle">字段 / 立即数</text>
+          <text x="274" y="442" class="d-small" text-anchor="middle">控制 / 非法检测</text>
+          <text x="274" y="459" class="d-small" text-anchor="middle">ebreak</text>
+
+          <rect x="368" y="380" width="160" height="88" rx="10" class="d-box hw"></rect>
+          <text x="448" y="405" class="d-title" text-anchor="middle">RegisterFile</text>
+          <text x="448" y="425" class="d-small" text-anchor="middle">16 × 32 bit</text>
+          <text x="448" y="442" class="d-small" text-anchor="middle">两个组合读口</text>
+          <text x="448" y="459" class="d-small" text-anchor="middle">x0 恒零</text>
+
+          <rect x="542" y="380" width="160" height="88" rx="10" class="d-box hw"></rect>
+          <text x="622" y="405" class="d-title" text-anchor="middle">EXU</text>
+          <text x="622" y="425" class="d-small" text-anchor="middle">立即数选择</text>
+          <text x="622" y="442" class="d-small" text-anchor="middle">加法 / 访存地址</text>
+          <text x="622" y="459" class="d-small" text-anchor="middle">jalr 目标</text>
+
+          <rect x="716" y="380" width="160" height="88" rx="10" class="d-box hw"></rect>
+          <text x="796" y="405" class="d-title" text-anchor="middle">LSU</text>
+          <text x="796" y="425" class="d-small" text-anchor="middle">字节选择 / 扩展</text>
+          <text x="796" y="442" class="d-small" text-anchor="middle">写数据移位</text>
+          <text x="796" y="459" class="d-small" text-anchor="middle">对齐检查</text>
+
+          <rect x="890" y="380" width="160" height="88" rx="10" class="d-box hw"></rect>
+          <text x="970" y="405" class="d-title" text-anchor="middle">WBU</text>
+          <text x="970" y="425" class="d-small" text-anchor="middle">写回来源选择</text>
+          <text x="970" y="442" class="d-small" text-anchor="middle">x0 写屏蔽</text>
+          <text x="970" y="459" class="d-small" text-anchor="middle">rf_wdata / rf_we</text>
+
+          <line x1="550" y1="468" x2="550" y2="498" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="562" y="490" class="d-small">DPI-C 访存 / 停机</text>
+
+          <rect x="20" y="502" width="250" height="104" rx="11" class="d-box sim"></rect>
+          <text x="36" y="526" class="d-title">Pmem 128 MiB</text>
+          <text x="36" y="546" class="d-small">BASE = 0x80000000</text>
+          <text x="36" y="562" class="d-small">mem[addr - BASE]</text>
+          <text x="36" y="578" class="d-small">范围检查，不做回绕</text>
+          <text x="36" y="594" class="d-small">pmem_read / pmem_write</text>
+
+          <rect x="290" y="502" width="250" height="104" rx="11" class="d-box sim"></rect>
+          <text x="306" y="526" class="d-title">UART / timer 行为模型</text>
+          <text x="306" y="546" class="d-small">0x10000000 数据 / 0x10000004 状态</text>
+          <text x="306" y="562" class="d-small">0x20000000 低 / 0x20000004 高</text>
+          <text x="306" y="578" class="d-small">UART 12.5% 就绪；字符青色</text>
+          <text x="306" y="594" class="d-small">timer 由周期数换算</text>
+
+          <rect x="560" y="502" width="250" height="104" rx="11" class="d-box sim"></rect>
+          <text x="576" y="526" class="d-title">npc_sim</text>
+          <text x="576" y="546" class="d-small">独立测试台</text>
+          <text x="576" y="562" class="d-small">装镜像 / 翻时钟 / 计步</text>
+          <text x="576" y="578" class="d-small">HIT GOOD/BAD</text>
+          <text x="576" y="594" class="d-small">退出码 = a0 是否为 0</text>
+
+          <rect x="830" y="502" width="250" height="104" rx="11" class="d-box sim"></rect>
+          <text x="846" y="526" class="d-title">npc_difftest + EMU</text>
+          <text x="846" y="546" class="d-small">DUT vs minirvEMU</text>
+          <text x="846" y="562" class="d-small">每拍比 pc / GPR</text>
+          <text x="846" y="578" class="d-small">结束比 128 MiB 内存</text>
+          <text x="846" y="594" class="d-small">UART/时钟外部输入注入</text>
+
+          <text x="20" y="634" class="d-label">构建期：上面三层 → .bin；运行期：下面两层执行并观察。AM 不是硬件总线，而是软件适配层。</text>
+        </svg>
+      </div>
+      <figcaption>图 1：E6 的五层结构。软件层通过 AM API 获得运行时，构建脚本把程序变成 0x80000000 处的扁平镜像；NPC 执行镜像，测试台通过 DPI-C 提供内存与设备，DiffTest 用 EMU 逐条对照。 宽图可左右滑动。</figcaption>
+    </figure>
+  </section>
+
+  <section class="section" id="build">
+    <p class="kicker">02 / 构建期</p>
+    <h2>一份 C 程序怎么变成 <code>.bin</code></h2>
+    <p class="section-intro">关键不是“编译”两个字，而是 <code>ARCH</code> 选出的三套东西：ISA 脚本、平台脚本、链接脚本。minirv 还多了一层编译器包装：把 GCC 生成的 RV32I 指令替换成八条指令的组合。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 390" role="img" aria-label="构建流水线：源码经 minirv-gcc 包装器、链接脚本、objcopy 生成 bin">
+          <rect x="20" y="52" width="150" height="92" rx="10" class="d-box"></rect>
+          <text x="95" y="77" class="d-title" text-anchor="middle">源码</text>
+          <text x="95" y="98" class="d-small" text-anchor="middle">*.c / *.S</text>
+          <text x="95" y="115" class="d-small" text-anchor="middle">tests / AM / klib</text>
+
+          <line x1="170" y1="98" x2="196" y2="98" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="200" y="30" width="300" height="136" rx="10" class="d-box am"></rect>
+          <text x="216" y="54" class="d-title">minirv-gcc 包装器</text>
+          <text x="216" y="76" class="d-small">1. C → .S</text>
+          <text x="216" y="94" class="d-small">2. sed：lw rd, symbol → la + lw</text>
+          <text x="216" y="112" class="d-small">3. inst-replace.h：分支/移位/逻辑/乘除</text>
+          <text x="216" y="130" class="d-small">4. 汇编 -march=rv32e_zicsr -mabi=ilp32e</text>
+          <text x="216" y="148" class="d-small">5. e_flags 写入 0x80</text>
+
+          <line x1="500" y1="98" x2="526" y2="98" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="530" y="52" width="120" height="92" rx="10" class="d-box"></rect>
+          <text x="590" y="77" class="d-title" text-anchor="middle">.o</text>
+          <text x="590" y="98" class="d-small" text-anchor="middle">目标文件</text>
+          <text x="590" y="115" class="d-small" text-anchor="middle">build/&lt;ARCH&gt;/</text>
+
+          <line x1="650" y1="98" x2="676" y2="98" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="680" y="30" width="230" height="136" rx="10" class="d-box am"></rect>
+          <text x="696" y="54" class="d-title">ld + linker.ld</text>
+          <text x="696" y="76" class="d-small">.text @ 0x80000000</text>
+          <text x="696" y="94" class="d-small">-e _start / --gc-sections</text>
+          <text x="696" y="112" class="d-small">stack 0x8000 / heap</text>
+          <text x="696" y="130" class="d-small">_pmem_start + _entry_offset</text>
+          <text x="696" y="148" class="d-small">AM + klib 归档</text>
+
+          <line x1="910" y1="98" x2="936" y2="98" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="940" y="52" width="140" height="92" rx="10" class="d-box"></rect>
+          <text x="1010" y="77" class="d-title" text-anchor="middle">.elf</text>
+          <text x="1010" y="98" class="d-small" text-anchor="middle">段表 / 符号</text>
+          <text x="1010" y="115" class="d-small" text-anchor="middle">NPC 不解析</text>
+
+          <line x1="1010" y1="144" x2="1010" y2="196" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="920" y="200" width="160" height="92" rx="10" class="d-box"></rect>
+          <text x="1000" y="225" class="d-title" text-anchor="middle">objcopy / objdump</text>
+          <text x="1000" y="246" class="d-small" text-anchor="middle">.bin：扁平镜像</text>
+          <text x="1000" y="263" class="d-small" text-anchor="middle">.txt：反汇编</text>
+          <text x="1000" y="280" class="d-small" text-anchor="middle">.elf：保留</text>
+
+          <line x1="920" y1="246" x2="780" y2="246" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="850" y="236" class="d-small" text-anchor="middle">装入 / 运行</text>
+
+          <rect x="610" y="200" width="160" height="92" rx="10" class="d-box sim"></rect>
+          <text x="690" y="225" class="d-title" text-anchor="middle">run / difftest</text>
+          <text x="690" y="246" class="d-small" text-anchor="middle">$(IMAGE).bin</text>
+          <text x="690" y="263" class="d-small" text-anchor="middle">+BIN / +STEPS</text>
+          <text x="690" y="280" class="d-small" text-anchor="middle">npc_sim / npc_difftest</text>
+
+          <rect x="20" y="200" width="560" height="112" rx="10" class="d-box"></rect>
+          <text x="36" y="225" class="d-title">ramdisk 分支：模型与数据怎么进去</text>
+          <text x="36" y="247" class="d-small">am.filelist → select-input.sh（按 mainargs 选 test/train/ref/huge）</text>
+          <text x="36" y="265" class="d-small">→ gen-ramdisk.py → build/&lt;name&gt;.ramdisk.c → 和程序一起链接</text>
+          <text x="36" y="283" class="d-small">程序里的 fopen("input/test.model") 由 klib 在 ramdisk 上实现</text>
+          <text x="36" y="301" class="d-small">FCEUX 的 ROM 也走同一类路径：nes/build-roms.py → C 数组</text>
+
+          <text x="20" y="360" class="d-label">产物：build/&lt;name&gt;-&lt;ARCH&gt;.elf / .bin / .txt。.bin 的第 0 字节对应 0x80000000。</text>
+        </svg>
+      </div>
+      <figcaption>图 2：构建流水线。minirv-gcc 不是新编译器，而是一个包装：C 先变汇编，非 minirv 指令在汇编层被替换，最后按 RV32E 汇编；链接脚本决定镜像从 0x80000000 开始。 宽图可左右滑动。</figcaption>
+    </figure>
+
+    <div class="grid3">
+      <article class="card">
+        <p class="tag">ARCH</p>
+        <h3>目标平台开关</h3>
+        <p><code>ARCH=minirv-npc</code> 按 <code>-</code> 拆成 <code>ISA=minirv</code> 与 <code>PLATFORM=npc</code>。AM 先引入 <code>isa/riscv.mk</code>，再引入 <code>platform/npc.mk</code>，最后由 <code>minirv-npc.mk</code> 覆盖编译器与 ABI。</p>
+      </article>
+      <article class="card">
+        <p class="tag">linker.ld</p>
+        <h3>内存由脚本决定</h3>
+        <p><code>.text</code> 从 <code>_pmem_start + _entry_offset</code> 开始；栈顶按 4 KiB 对齐后再留 32 KiB；堆从栈顶之上到 <code>_pmem_start + 128 MiB</code>。这些符号直接参与程序运行。</p>
+      </article>
+      <article class="card">
+        <p class="tag">objcopy</p>
+        <h3>为什么是 .bin</h3>
+        <p><code>objcopy -O binary</code> 去掉 ELF 头、段表和符号，只留下从第一个加载段开始的字节流。它是位置相关镜像，文件第 0 字节就是 0x80000000 的内容，测试台只做 <code>fread</code>。</p>
+      </article>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>文件 / 目录</th><th>职责</th><th>关键点</th></tr></thead>
+        <tbody>
+          <tr><td><code>scripts/minirv-npc.mk</code></td><td>minirv 的 ISA + 平台组合</td><td>include riscv + npc；minirv-gcc；rv32e_zicsr / ilp32e；libgcc 源文件</td></tr>
+          <tr><td><code>scripts/platform/npc.mk</code></td><td>平台源文件、链接参数、run 规则</td><td><code>_pmem_start=0x80000000</code>；<code>NPC_RUN ?= difftest</code>；<code>STEPS ?= 100000000</code></td></tr>
+          <tr><td><code>scripts/linker.ld</code></td><td>段布局与符号</td><td><code>_stack_pointer</code>、<code>_heap_start</code>、<code>_pmem_start</code></td></tr>
+          <tr><td><code>tools/minirv/minirv-gcc</code></td><td>编译器包装</td><td>C→.S；sed 访存伪指令；inst-replace.h；e_flags 0x80</td></tr>
+          <tr><td><code>am/src/riscv/npc/trm.c</code></td><td>TRM 的 NPC 实现</td><td><code>halt</code>: <code>mv a0, code; ebreak</code>；<code>putch</code>: UART 轮询</td></tr>
+          <tr><td><code>klib/</code></td><td>C 库子集</td><td>printf、string、malloc；minirv 使用预编译 <code>klib-minirv-npc.a</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <pre><span class="cm">$</span> cd ~/YSYX/ysyx-workbench/AM/am-kernels/tests/cpu-tests
+<span class="cm">$</span> make ARCH=minirv-npc ALL=dummy
+<span class="cm">$</span> make ARCH=minirv-npc ALL=dummy run</pre>
+  </section>
+
+  <section class="section" id="run">
+    <p class="kicker">03 / 运行期</p>
+    <h2>从 0x80000000 的第一条取指，到 a0 与 ebreak</h2>
+    <p class="section-intro">程序不是从地址 0 开始的。链接脚本把 <code>_start</code> 放在 0x80000000，PC 的复位值必须和它一致；镜像由测试台读进 Pmem 的偏移 0，而 Pmem 的偏移 0 就是绝对地址 0x80000000。三者是同一个约定的三个视角。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 300" role="img" aria-label="启动链：PC 0x80000000、_start、_trm_init、main、halt、DPI、HIT">
+          <rect x="12" y="50" width="140" height="120" rx="10" class="d-box hw"></rect>
+          <text x="82" y="76" class="d-title" text-anchor="middle">PC 复位</text>
+          <text x="82" y="98" class="d-strong" text-anchor="middle">0x80000000</text>
+          <text x="82" y="120" class="d-small" text-anchor="middle">Reg.RESET_VAL</text>
+          <text x="82" y="138" class="d-small" text-anchor="middle">第一条取指</text>
+
+          <line x1="152" y1="110" x2="166" y2="110" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="168" y="50" width="140" height="120" rx="10" class="d-box am"></rect>
+          <text x="238" y="76" class="d-title" text-anchor="middle">_start</text>
+          <text x="238" y="98" class="d-small" text-anchor="middle">s0 = 0</text>
+          <text x="238" y="116" class="d-small" text-anchor="middle">sp = _stack_pointer</text>
+          <text x="238" y="134" class="d-small" text-anchor="middle">jalr _trm_init</text>
+
+          <line x1="308" y1="110" x2="322" y2="110" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="324" y="50" width="140" height="120" rx="10" class="d-box am"></rect>
+          <text x="394" y="76" class="d-title" text-anchor="middle">_trm_init</text>
+          <text x="394" y="98" class="d-small" text-anchor="middle">main(mainargs)</text>
+          <text x="394" y="116" class="d-small" text-anchor="middle">ret = 返回值</text>
+          <text x="394" y="134" class="d-small" text-anchor="middle">halt(ret)</text>
+
+          <line x1="464" y1="110" x2="478" y2="110" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="480" y="50" width="140" height="120" rx="10" class="d-box"></rect>
+          <text x="550" y="76" class="d-title" text-anchor="middle">main</text>
+          <text x="550" y="98" class="d-small" text-anchor="middle">C 程序</text>
+          <text x="550" y="116" class="d-small" text-anchor="middle">return code</text>
+          <text x="550" y="134" class="d-small" text-anchor="middle">0 = 成功</text>
+
+          <line x1="620" y1="110" x2="634" y2="110" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+
+          <rect x="636" y="50" width="140" height="120" rx="10" class="d-box am"></rect>
+          <text x="706" y="76" class="d-title" text-anchor="middle">halt</text>
+          <text x="706" y="98" class="d-small" text-anchor="middle">mv a0, code</text>
+          <text x="706" y="116" class="d-small" text-anchor="middle">ebreak</text>
+          <text x="706" y="134" class="d-small" text-anchor="middle">while (1)</text>
+
+          <line x1="776" y1="110" x2="790" y2="110" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+
+          <rect x="792" y="50" width="140" height="120" rx="10" class="d-box sim"></rect>
+          <text x="862" y="76" class="d-title" text-anchor="middle">DPI-C</text>
+          <text x="862" y="98" class="d-small" text-anchor="middle">npc_ebreak_halt</text>
+          <text x="862" y="116" class="d-small" text-anchor="middle">gotFinish</text>
+          <text x="862" y="134" class="d-small" text-anchor="middle">停机、冻结 PC</text>
+
+          <line x1="932" y1="110" x2="946" y2="110" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+
+          <rect x="948" y="50" width="140" height="120" rx="10" class="d-box sim"></rect>
+          <text x="1018" y="76" class="d-title" text-anchor="middle">HIT</text>
+          <text x="1018" y="98" class="d-small" text-anchor="middle">a0 == 0 ?</text>
+          <text x="1018" y="116" class="d-small" text-anchor="middle">GOOD / BAD</text>
+          <text x="1018" y="134" class="d-small" text-anchor="middle">进程退出码</text>
+
+          <text x="20" y="220" class="d-label">a0 是程序写下的成绩牌：0 表示成功，非 0 表示失败。ebreak 是门铃，DPI 收到后结束仿真。</text>
+          <text x="20" y="244" class="d-label">注意：DIFFTEST PASS 只表示 DUT 与 EMU 一致；程序是否通过仍看 a0 与 ebreak。</text>
+        </svg>
+      </div>
+      <figcaption>图 3：启动链。PC 复位值、链接脚本入口、镜像装载位置三者必须一致；halt 把退出码放进 a0 再执行 ebreak，测试台据此打印 HIT GOOD/BAD 并决定进程退出码。 宽图可左右滑动。</figcaption>
+    </figure>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 380" role="img" aria-label="地址空间与内存窗口：设备区、UART、时钟、128 MiB 内存、栈与堆">
+          <text x="40" y="28" class="d-label">绝对地址空间（非等比）</text>
+          <rect x="40" y="66" width="580" height="42" rx="6" fill="var(--panel)" stroke="var(--line)" stroke-width="1.4"></rect>
+          <rect x="620" y="66" width="420" height="42" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.6"></rect>
+          <text x="330" y="92" class="d-label" text-anchor="middle">设备与保留</text>
+          <text x="830" y="92" class="d-strong d-accent" text-anchor="middle">128 MiB 存储器窗口</text>
+          <line x1="185" y1="66" x2="185" y2="58" stroke="var(--muted)" stroke-width="1"></line>
+          <text x="185" y="50" class="d-small" text-anchor="middle">UART 0x10000000</text>
+          <line x1="330" y1="66" x2="330" y2="58" stroke="var(--muted)" stroke-width="1"></line>
+          <text x="330" y="50" class="d-small" text-anchor="middle">timer 0x20000000</text>
+          <line x1="40" y1="108" x2="40" y2="120" stroke="var(--muted)" stroke-width="1"></line>
+          <line x1="185" y1="108" x2="185" y2="120" stroke="var(--muted)" stroke-width="1"></line>
+          <line x1="330" y1="108" x2="330" y2="120" stroke="var(--muted)" stroke-width="1"></line>
+          <line x1="620" y1="108" x2="620" y2="120" stroke="var(--accent)" stroke-width="1.4"></line>
+          <line x1="1040" y1="108" x2="1040" y2="120" stroke="var(--accent)" stroke-width="1.4"></line>
+          <text x="40" y="140" class="d-small">0x00000000</text>
+          <text x="185" y="140" class="d-small" text-anchor="middle">0x10000000</text>
+          <text x="330" y="140" class="d-small" text-anchor="middle">0x20000000</text>
+          <text x="620" y="140" class="d-small d-accent" text-anchor="middle">0x80000000</text>
+          <text x="1040" y="140" class="d-small d-accent" text-anchor="end">0x88000000</text>
+
+          <text x="40" y="196" class="d-label">窗口内部（放大）</text>
+          <rect x="40" y="218" width="1000" height="42" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.4"></rect>
+          <rect x="40" y="218" width="52" height="42" rx="6" fill="var(--accent)" opacity=".85"></rect>
+          <text x="66" y="244" class="d-small" style="fill:var(--panel);font-size:10px" text-anchor="middle">.text</text>
+          <line x1="150" y1="210" x2="150" y2="268" stroke="var(--warm)" stroke-width="2"></line>
+          <text x="158" y="206" class="d-small d-warm" text-anchor="middle">0x80008ff4</text>
+          <text x="150" y="286" class="d-small d-warm" text-anchor="middle">栈</text>
+          <text x="230" y="244" class="d-small">堆 → 0x88000000</text>
+          <text x="40" y="286" class="d-small">0x80000000</text>
+          <text x="1040" y="286" class="d-small" text-anchor="end">0x88000000</text>
+          <text x="40" y="326" class="d-strong d-accent">index = addr - 0x80000000</text>
+          <text x="40" y="350" class="d-label">设备地址必须先于 Pmem 范围检查被截走；否则 0x10000000 会被判越界。</text>
+        </svg>
+      </div>
+      <figcaption>图 4：地址空间。低地址留给设备，0x80000000 起是 128 MiB 内存窗口；栈在基址上方约 36 KiB，堆从栈顶之上一直延伸到窗口末尾。 宽图可左右滑动。</figcaption>
+    </figure>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 360" role="img" aria-label="NPC RTL 数据流：IFU、IDU、RegisterFile、EXU、LSU、WBU 与 DPI">
+          <rect x="20" y="44" width="150" height="100" rx="10" class="d-box hw"></rect>
+          <text x="95" y="68" class="d-title" text-anchor="middle">IFU</text>
+          <text x="95" y="89" class="d-small" text-anchor="middle">PC / pc+4</text>
+          <text x="95" y="106" class="d-small" text-anchor="middle">跳转选择</text>
+          <text x="95" y="123" class="d-small" text-anchor="middle">stop_now</text>
+
+          <rect x="210" y="44" width="170" height="100" rx="10" class="d-box hw"></rect>
+          <text x="295" y="68" class="d-title" text-anchor="middle">IDU</text>
+          <text x="295" y="89" class="d-small" text-anchor="middle">字段 / 立即数</text>
+          <text x="295" y="106" class="d-small" text-anchor="middle">控制 / 非法检测</text>
+          <text x="295" y="123" class="d-small" text-anchor="middle">ebreak / jalr</text>
+
+          <rect x="420" y="44" width="160" height="100" rx="10" class="d-box hw"></rect>
+          <text x="500" y="68" class="d-title" text-anchor="middle">RegisterFile</text>
+          <text x="500" y="89" class="d-small" text-anchor="middle">16 × 32 bit</text>
+          <text x="500" y="106" class="d-small" text-anchor="middle">两个组合读口</text>
+          <text x="500" y="123" class="d-small" text-anchor="middle">x0 读恒零</text>
+
+          <rect x="620" y="44" width="170" height="100" rx="10" class="d-box hw"></rect>
+          <text x="705" y="68" class="d-title" text-anchor="middle">EXU</text>
+          <text x="705" y="89" class="d-small" text-anchor="middle">立即数选择</text>
+          <text x="705" y="106" class="d-small" text-anchor="middle">加法 / 地址</text>
+          <text x="705" y="123" class="d-small" text-anchor="middle">jalr 目标</text>
+
+          <rect x="830" y="44" width="180" height="100" rx="10" class="d-box hw"></rect>
+          <text x="920" y="68" class="d-title" text-anchor="middle">LSU</text>
+          <text x="920" y="89" class="d-small" text-anchor="middle">字节选择 / 扩展</text>
+          <text x="920" y="106" class="d-small" text-anchor="middle">写数据移位</text>
+          <text x="920" y="123" class="d-small" text-anchor="middle">对齐检查</text>
+
+          <rect x="420" y="232" width="160" height="88" rx="10" class="d-box hw"></rect>
+          <text x="500" y="256" class="d-title" text-anchor="middle">WBU</text>
+          <text x="500" y="277" class="d-small" text-anchor="middle">写回来源选择</text>
+          <text x="500" y="294" class="d-small" text-anchor="middle">x0 写屏蔽</text>
+          <text x="500" y="311" class="d-small" text-anchor="middle">rf_wdata / rf_we</text>
+
+          <line x1="170" y1="94" x2="206" y2="94" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="188" y="84" class="d-small" text-anchor="middle">inst</text>
+          <line x1="380" y1="94" x2="416" y2="94" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="398" y="84" class="d-small" text-anchor="middle">rs1/rs2</text>
+          <line x1="580" y1="94" x2="616" y2="94" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="598" y="84" class="d-small" text-anchor="middle">rs1_data/rs2_data</text>
+          <line x1="790" y1="94" x2="826" y2="94" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="808" y="84" class="d-small" text-anchor="middle">mem_addr</text>
+
+          <path d="M 295 144 L 295 190 L 705 190 L 705 148" class="d-arrow-gray" marker-end="url(#arrow-gray)"></path>
+          <text x="310" y="208" class="d-small">opcode / imm / alu_op</text>
+
+          <line x1="920" y1="144" x2="920" y2="190" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="930" y="178" class="d-small">DPI pmem_read</text>
+          <line x1="860" y1="190" x2="860" y2="144" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="846" y="178" class="d-small" text-anchor="end">pmem_write</text>
+
+          <path d="M 705 144 L 705 206 L 500 206 L 500 230" class="d-arrow-gray" marker-end="url(#arrow-gray)"></path>
+          <text x="600" y="200" class="d-small" text-anchor="middle">alu_result</text>
+          <path d="M 920 144 L 920 220 L 584 220 L 584 274" class="d-arrow-gray" marker-end="url(#arrow-gray)"></path>
+          <text x="760" y="214" class="d-small">load_data</text>
+
+          <line x1="450" y1="232" x2="450" y2="148" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="462" y="168" class="d-small">rf_wdata</text>
+
+          <text x="20" y="340" class="d-label">单周期：每条指令一拍；只有 PC、RegisterFile 写口、调试标志在 posedge clk 提交，其余是组合逻辑。</text>
+        </svg>
+      </div>
+      <figcaption>图 5：NPC 内部数据流。取指、译码、读寄存器、执行、访存、写回串成一条单周期通路；jalr 把目标送回 IFU，ebreak 通过 IDU/顶层触发 DPI 停机。 宽图可左右滑动。</figcaption>
+    </figure>
+
+    <div class="grid2">
+      <article class="card">
+        <p class="tag warm">UART</p>
+        <h3>一个字符的旅程</h3>
+        <ul>
+          <li><code>putch(ch)</code> 先轮询 0x10000004 的状态位；12.5% 概率就绪。</li>
+          <li>就绪后把字节写到 0x10000000；这是普通的 <code>sb</code>。</li>
+          <li>测试台在 <code>pmem_write</code> 里截住地址，<code>fputc</code> 到 stderr；不写内存。</li>
+          <li>DiffTest 的 EMU 必须静默忽略同一条 store，否则会 trap 或重复输出。</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="tag blue">timer</p>
+        <h3>两个 32 位拼成 64 位</h3>
+        <ul>
+          <li>0x20000000 是低 32 位，0x20000004 是高 32 位，单位微秒。</li>
+          <li><code>__am_timer_uptime</code> 读低、读高，再拼成 <code>uint64_t</code>。</li>
+          <li>当前用 <code>g_cycles * 1e6 / NPC_FREQ_HZ</code>，不再看主机表。</li>
+          <li>RTC 仍是占位，所以 am-tests 的日期固定 1900-0-0。</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="modules">
+    <p class="kicker">04 / 模块职责</p>
+    <h2>谁负责什么</h2>
+    <p class="section-intro">把“程序、运行时、平台、硬件、仿真”分开看，排错时就不会把编译问题、运行时问题、RTL 问题和测试台问题混在一起。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>层</th><th>文件 / 目录</th><th>职责</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr><td>程序</td><td><code>AM/am-kernels</code>、<code>AM/riscv-tests</code>、<code>archbench</code>、<code>AM/fceux-am</code></td><td>测试、benchmark、游戏；只调用 AM 接口</td><td>dummy/hello/fib 等已跑通</td></tr>
+          <tr><td>AM 核心</td><td><code>am/include</code>、<code>am/src</code></td><td>TRM、IOE、CTE、VME、MPE 的公共接口与实现</td><td>TRM/IOE 使用中；CTE/VME/MPE 保留</td></tr>
+          <tr><td>klib</td><td><code>klib/</code></td><td>printf、字符串、malloc 等 C 库子集</td><td>minirv 使用预编译归档</td></tr>
+          <tr><td>平台端口</td><td><code>am/src/riscv/npc/</code></td><td>start.S、trm.c、ioe.c、timer.c、cte.c、trap.S</td><td>halt/putch/timer 已实现；RTC 占位</td></tr>
+          <tr><td>构建</td><td><code>scripts/</code>、<code>tools/minirv/</code></td><td>ARCH、编译器包装、链接脚本、run 规则</td><td>minirv-npc 可用</td></tr>
+          <tr><td>NPC RTL</td><td><code>npc/minirv/vsrc/</code></td><td>base 通用件、middle 功能块、top 例化</td><td>九条指令、单周期、ebreak</td></tr>
+          <tr><td>测试台</td><td><code>npc/minirv/csrc/npc_sim.cpp</code>、<code>pmem.h</code></td><td>装镜像、翻时钟、DPI 访存、UART/时钟模型、HIT</td><td>可用</td></tr>
+          <tr><td>DiffTest</td><td><code>npc_difftest.cpp</code>、<code>minirvEMU.*</code></td><td>DUT vs REF 逐条比对、外部输入注入</td><td>可用，128 MiB 内存比对</td></tr>
+          <tr><td>性能工具</td><td><code>archbench/libbench</code>、<code>archbench/scripts</code></td><td>计时、校验、mean/geomean、并行脚本</td><td>test/train 均跑通</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="milestones">
+    <p class="kicker">05 / 里程碑</p>
+    <h2>从零到跑通的顺序</h2>
+    <p class="section-intro">每一步都只加一个能力，并且立刻用现象验证。这样出错时，问题范围永远很小。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>阶段</th><th>关键改动</th><th>验收 / 数字</th></tr></thead>
+        <tbody>
+          <tr><td>1. 工具链与仓库</td><td>交叉 GCC、AM、am-kernels、riscv-tests、archbench</td><td>dummy 生成 .bin/.elf/.txt</td></tr>
+          <tr><td>2. dummy 两个 ARCH</td><td><code>riscv32-nemu</code> 与 <code>minirv-npc</code></td><td>136 B；反汇编只有 addi/lui/sw/jalr</td></tr>
+          <tr><td>3. PC 与 Pmem</td><td>PC 复位 0x80000000；Pmem 128 MiB、基址 0x80000000</td><td>20 步停在 halt 自跳</td></tr>
+          <tr><td>4. halt 加 ebreak</td><td><code>asm volatile("ebreak")</code></td><td>140 B；16 步自动停机</td></tr>
+          <tr><td>5. a0 与 HIT</td><td><code>mv a0, %0; ebreak</code>；测试台读 a0</td><td>144 B；dummy GOOD，wrong BAD</td></tr>
+          <tr><td>6. run 规则</td><td><code>npc.mk</code> 用 <code>$(IMAGE).bin</code> 启动仿真</td><td><code>make ... run</code> 自动编译并运行</td></tr>
+          <tr><td>7. 退出码</td><td>只有 ebreak 且 a0=0 返回 0</td><td>wrong 显示 FAIL，dummy PASS</td></tr>
+          <tr><td>8. riscv-tests</td><td>DiffTest 接基址/容量/退出码</td><td>RV32UI 38/38 PASS</td></tr>
+          <tr><td>9. cpu-tests 与 klib</td><td>预编译 klib，步数上限 10M→100M</td><td>35/36；wrong 预期 FAIL</td></tr>
+          <tr><td>10. UART</td><td>putch 写 0x10000000；状态轮询 0x10000004</td><td>hello 输出完整；30,467 步</td></tr>
+          <tr><td>11. benchmark</td><td>coremark 2 轮、dhrystone 2 轮、microbench test</td><td>35,439,969 / 79,531 / 8,040,508 步</td></tr>
+          <tr><td>12. archbench + llama2</td><td>ramdisk、select-input、DiffTest</td><td>test 20/20；llama2 test 53,420,749 步</td></tr>
+          <tr><td>13. FCEUX 字符模式</td><td>注释 HAS_GUI；STEPS 500M</td><td>7 帧 128×60 字符画面</td></tr>
+          <tr><td>14. 时钟与周期计时</td><td>timer.c、g_cycles、100MHz/1GHz</td><td>100MHz 下 500M 步 4 秒；geomean 150→1525</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note"><strong>注意：</strong>wrong 是负向测试，必须 FAIL；DIFFTEST PASS 只表示 DUT 与 EMU 一致，不代表程序通过。看到大量 <code>stop: step limit</code> 时先怀疑步数预算，不要先怀疑 RTL。</div>
+  </section>
+
+  <section class="section" id="difftest">
+    <p class="kicker">06 / DiffTest</p>
+    <h2>两个学生做同一张卷子</h2>
+    <p class="section-intro">DUT 是 RTL，REF 是 <code>minirvEMU</code>。它们必须从同一张 <code>.bin</code>、同一个基址 0x80000000、同一个复位 PC 开始；每一步对 pc 和 16 个 GPR，结束时对 128 MiB 内存和停机原因。第一次不同就打印现场。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1100 360" role="img" aria-label="DiffTest：DUT 与 REF 逐条比较，UART 状态和时钟值注入">
+          <rect x="30" y="50" width="430" height="120" rx="12" class="d-box hw"></rect>
+          <text x="50" y="76" class="d-title">DUT：minirv RTL + Pmem</text>
+          <text x="50" y="98" class="d-small">每拍 dbg_exec / dbg_gpr / dbg_halt / dbg_trap</text>
+          <text x="50" y="116" class="d-small">DPI-C：pmem_read / pmem_write</text>
+          <text x="50" y="134" class="d-small">UART 数据/状态、timer 低/高由测试台提供</text>
+          <text x="50" y="152" class="d-small">ebreak 退休时调用 npc_ebreak_halt</text>
+
+          <rect x="640" y="50" width="430" height="120" rx="12" class="d-box sim"></rect>
+          <text x="660" y="76" class="d-title">REF：minirvEMU + cpu.mem</text>
+          <text x="660" y="98" class="d-small">同一镜像、同一基址、同一复位 PC</text>
+          <text x="660" y="116" class="d-small">逐条执行；不自己取时间、不自己随机 UART</text>
+          <text x="660" y="134" class="d-small">UART 状态 / 时钟值由 DUT 注入</text>
+          <text x="660" y="152" class="d-small">ebreak 正常；非法/越界置 exit_code</text>
+
+          <rect x="470" y="74" width="160" height="72" rx="10" class="d-box am"></rect>
+          <text x="550" y="98" class="d-title" text-anchor="middle">逐拍比较</text>
+          <text x="550" y="118" class="d-small" text-anchor="middle">pc before / after</text>
+          <text x="550" y="134" class="d-small" text-anchor="middle">16 个 GPR</text>
+
+          <line x1="460" y1="110" x2="466" y2="110" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <line x1="640" y1="110" x2="634" y2="110" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+
+          <path d="M 245 170 L 245 222 L 855 222 L 855 174" class="d-arrow-warm" marker-end="url(#arrow-warm)"></path>
+          <text x="550" y="244" class="d-small" text-anchor="middle">外部输入注入：DUT 读到的 UART 状态 / 时钟值 → minirv_set_* → EMU</text>
+
+          <rect x="850" y="270" width="220" height="64" rx="10" class="d-box" style="stroke:var(--warm)"></rect>
+          <text x="960" y="294" class="d-title" text-anchor="middle">第一次不一致</text>
+          <text x="960" y="314" class="d-small" text-anchor="middle">打印现场并 exit(1)</text>
+
+          <text x="30" y="300" class="d-label">结束阶段还要比较：</text>
+          <text x="30" y="320" class="d-small">128 MiB 全量内存 · 停机原因 · a0 与进程退出码</text>
+          <text x="30" y="340" class="d-small">DIFFTEST PASS 只表示两边一致，不代表程序通过。</text>
+        </svg>
+      </div>
+      <figcaption>图 6：DiffTest。外部输入（UART 状态、时钟）不能由两边各自生成；DUT 读到的值必须注入 REF，否则同一条 load 会得到不同结果。 宽图可左右滑动。</figcaption>
+    </figure>
+
+    <div class="grid2">
+      <article class="card">
+        <p class="tag">规则</p>
+        <h3>每一步看什么</h3>
+        <ul>
+          <li><code>dbg_exec=1</code> 表示这一拍退休一条指令，EMU 也执行一条。</li>
+          <li>执行前比 pc，抓取指地址错位。</li>
+          <li>执行后比 pc 与全部 16 个 GPR。</li>
+          <li>结束时比 128 MiB 内存和停机原因。</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="tag warm">错误注入</p>
+        <h3>一句话验证它在工作</h3>
+        <p>临时把 <code>EXU.v</code> 加法器的 <code>.cin(1'b0)</code> 改成 <code>.cin(1'b1)</code>，第一条 addi 后就会报 <code>x8 after exec</code>，<code>[addi] FAIL</code>。恢复后重新跑，addi 回到 PASS。</p>
+      </article>
+    </div>
+
+    <div class="note"><strong>三种退出码要分清：</strong>DiffTest 发现不一致 → exit 1；两边一致但 a0≠0 → HIT BAD，返回 1；两边一致且 a0=0 → HIT GOOD，返回 0。Makefile 只看最后这个进程退出码。</div>
+  </section>
+
+  <section class="section" id="perf">
+    <p class="kicker">07 / 性能评测</p>
+    <h2>从主机秒表，换成 NPC 心跳</h2>
+    <p class="section-intro">频率的单位是 Hz，也就是“每秒多少个周期”。所以时间 = 周期数 / 频率；分数约等于 频率 / 周期数。周期数由程序与微架构决定，频率由物理设计决定；这两件事被周期计时分开了。</p>
+
+    <div class="grid3">
+      <article class="card">
+        <p class="tag">公式</p>
+        <h3>时间换算</h3>
+        <p><code>time(us) = cycles × 1e6 / FREQ</code>。100MHz 时 1 微秒 = 100 周期；1GHz 时 1 微秒 = 1000 周期。</p>
+      </article>
+      <article class="card">
+        <p class="tag">分数</p>
+        <h3>为什么是 10 倍</h3>
+        <p><code>score = REF_SCORE × ref_time / dut_time</code>。频率 ×10、周期数不变，dut_time ÷10，分数约 ×10。</p>
+      </article>
+      <article class="card">
+        <p class="tag blue">注意</p>
+        <h3>别混淆两个时间</h3>
+        <p><code>Marks</code> 是 NPC 在假设频率下的成绩；<code>[WALL]</code> 是主机真正跑了多久。比较 RTL 只看 Marks/GEOMEAN。</p>
+      </article>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>benchmark</th><th>100MHz</th><th>1GHz</th><th>倍数</th></tr></thead>
+        <tbody>
+          <tr><td>GEOMEAN</td><td>150</td><td>1525</td><td>10.17</td></tr>
+          <tr><td>MEAN</td><td>415</td><td>4160</td><td>10.02</td></tr>
+          <tr><td>100.blockchain</td><td>263</td><td>2635</td><td>10.02</td></tr>
+          <tr><td>101.igemm</td><td>7</td><td>71</td><td>10.14</td></tr>
+          <tr><td>102.queen</td><td>622</td><td>6225</td><td>10.01</td></tr>
+          <tr><td>103.dinic</td><td>810</td><td>8108</td><td>10.01</td></tr>
+          <tr><td>104.malloc</td><td>771</td><td>7716</td><td>10.01</td></tr>
+          <tr><td>105.bf</td><td>521</td><td>5210</td><td>10.00</td></tr>
+          <tr><td>106.qsort</td><td>1143</td><td>11439</td><td>10.01</td></tr>
+          <tr><td>107.stream</td><td>348</td><td>3482</td><td>10.01</td></tr>
+          <tr><td>108.ntt</td><td>5</td><td>57</td><td>11.40</td></tr>
+          <tr><td>200.genann</td><td>8</td><td>84</td><td>10.50</td></tr>
+          <tr><td>201.jpeg</td><td>161</td><td>1616</td><td>10.04</td></tr>
+          <tr><td>202.llama2</td><td>5</td><td>51</td><td>10.20</td></tr>
+          <tr><td>203.rsa</td><td>91</td><td>919</td><td>10.10</td></tr>
+          <tr><td>204.hypergraph</td><td>998</td><td>9985</td><td>10.01</td></tr>
+          <tr><td>300.bzip3</td><td>512</td><td>5122</td><td>10.00</td></tr>
+          <tr><td>301.gsim</td><td>283</td><td>2838</td><td>10.03</td></tr>
+          <tr><td>302.lua</td><td>572</td><td>5726</td><td>10.01</td></tr>
+          <tr><td>303.cproc</td><td>933</td><td>9332</td><td>10.00</td></tr>
+          <tr><td>304.mp3</td><td>4</td><td>43</td><td>10.75</td></tr>
+          <tr><td>305.h264</td><td>254</td><td>2543</td><td>10.01</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p style="margin-top:14px;color:var(--muted);font-size:.9rem">20 个 benchmark 全部 PASS，没有 step limit，没有 DIFFTEST FAIL。低分项 4→43、5→57 的倍率略高于 10，是因为 Marks 是整数，小分数舍入误差被放大；高分项几乎正好 10.00 倍。</p>
+
+    <h3 style="margin-top:30px">ECC 综合：从假设频率到真实时序</h3>
+    <p><a href="ECC 综合评估详解.html">详细版：ECC 综合评估详解</a>，逐项解释 qor_summary、power.rpt 和综合流程。</p>
+    <p>100MHz 与 1GHz 只是缩放实验。用 ECC + ICsprout55 PDK 做 <code>syn_sta</code> 后，流水灯综合到 959MHz、NPC 综合到 453MHz。为了能综合，NPC 顶层新增了 <code>inst_rdata</code>、<code>data_rdata</code>、<code>mem_addr</code>、<code>mem_wdata</code>、<code>mem_be</code>、<code>mem_re</code>、<code>mem_we</code>，DPI 与 ebreak 回调用 <code>ifndef SYNTHESIS</code> 包住；仿真路径不变。453MHz 是前端综合频率，还没有考虑后端布线、RC 和物理效应；但它已经比“随便假设”更接近真实。</p>
+    <div class="grid2">
+      <article class="card">
+        <p class="tag">ECC · light</p>
+        <h3>流水灯</h3>
+        <p>959 MHz，CELLA 517，BALANCE-3。报告在 <code>~/src/ecc/light/runs/default/Synthesis_yosys/report/post_synthesis/qor_summary.rpt</code>。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">ECC · minirv</p>
+        <h3>NPC</h3>
+        <p>453 MHz，CELLA 6291，WNS 7.790ns，BALANCE-3。报告的 <code>FREQ</code> 列就是综合频率。</p>
+      </article>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>参数</th><th>含义</th><th>本次 minirv</th></tr></thead>
+        <tbody>
+          <tr><td>WNS</td><td>最差建立时间裕量；正数表示满足</td><td>7.790 ns</td></tr>
+          <tr><td>TNS / NVP</td><td>负裕量总和 / 建立违例路径数</td><td>0 / 0</td></tr>
+          <tr><td>FREQ</td><td>由时序裕量估算的最高频率</td><td>453 MHz</td></tr>
+          <tr><td>WNS(H)</td><td>最差保持时间裕量</td><td>0.114 ns</td></tr>
+          <tr><td>CAP / FANOUT / TRAN / TDRC</td><td>电容、扇出、转换时间、设计规则违例</td><td>0 / 0 / 0 / 0</td></tr>
+          <tr><td>CELLA</td><td>标准单元总面积；light 是 517</td><td>6291</td></tr>
+          <tr><td>LEAFS</td><td>叶子单元数量</td><td>2K</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:12px;color:var(--muted);font-size:.9rem">ecc.toml 里的 <code>frequency_mhz = 100.0</code> 是约束目标，不是结果；10ns 周期减去 WNS 7.790ns，最差路径约 2.21ns，对应 453MHz。功耗报告按这个 100MHz 目标估算，动态功耗约 67.4µW、漏电约 907nW。</p>
+    <pre><span class="cm"># 综合 light / minirv</span>
+cd ~/src/ecc
+export PATH="$HOME/src/ecc:$HOME/src/oss-cad-suite/bin:$PATH"
+export CHIPCOMPILER_OSS_CAD_DIR=$HOME/src/oss-cad-suite
+./ecc run --overwrite --project light
+./ecc run --overwrite --project minirv
+
+<span class="cm"># 读报告</span>
+cat ~/src/ecc/minirv/runs/default/Synthesis_yosys/report/post_synthesis/qor_summary.rpt</pre>
+    <div class="note"><strong>当前状态：</strong><code>NPC_FREQ_HZ</code> 两份文件里都是 <code>453000000ull</code>（453MHz）。100MHz 与 1GHz 的表格是线性缩放实验；453MHz 才是综合报告给出的频率。单测 <code>100.blockchain</code> train 为 1193 Marks，和 100MHz 的 263 × 4.53 一致；全量 archbench 预计 GEOMEAN 约 680，重跑命令见第 09 节。</div>
+  </section>
+
+  <section class="section" id="pitfalls">
+    <p class="kicker">08 / 坑与边界</p>
+    <h2>最容易浪费时间的几个点</h2>
+    <div class="grid2">
+      <article class="card">
+        <p class="tag warm">构建依赖</p>
+        <h3>改 C 或头文件后要 clean</h3>
+        <p>minirv-gcc 先把 C 编成 <code>.S</code>，<code>.d</code> 只跟踪 <code>.S</code> 和 <code>inst-replace.h</code>，不跟踪原始 C/头文件。改 <code>trm.c</code>、<code>timer.c</code>、<code>config.h</code> 或 coremark 头文件后，删掉 <code>am/build/minirv-npc</code> 与归档，或直接 clean。</p>
+      </article>
+      <article class="card">
+        <p class="tag warm">mainargs</p>
+        <h3>archbench 别忘了 test/train</h3>
+        <p><code>select-input.sh</code> 用 <code>mainargs</code> 匹配 <code>test/train/ref/huge</code>。空字符串一个都不匹配，会把所有模型/数据行注释掉，程序 <code>fopen</code> 失败；日志里会出现 <code>cannot open input/...</code> 或空白 <code>[RESULT]</code>。</p>
+      </article>
+      <article class="card">
+        <p class="tag">步数上限</p>
+        <h3>step limit 不是 RTL 算错</h3>
+        <p>看到 <code>stop: step limit</code>、<code>dpi finish: no</code>，但 <code>DIFFTEST PASS</code>，说明程序没跑完。加大 <code>STEPS</code>、减少迭代次数，或换小输入。coremark 2 轮要 3541 万步，llama2 train 约 4B 步。</p>
+      </article>
+      <article class="card">
+        <p class="tag blue">DIFFTEST</p>
+        <h3>PASS 只代表一致</h3>
+        <p>两个学生可以一起答错。程序是否通过看 <code>HIT GOOD/BAD</code>、a0 和进程退出码；<code>DIFFTEST PASS</code> 不能替代程序自己的 checksum/返回值。</p>
+      </article>
+      <article class="card">
+        <p class="tag blue">FCEUX</p>
+        <h3>终端要 128×60</h3>
+        <p>字符模式每帧 128 列 × 60 行；终端小于这个尺寸会折行、滚动，画面看起来像乱码。先 <code>tput cols</code>/<code>tput lines</code> 检查，最大化窗口、缩小字体。没有键盘输入，游戏停在标题/演示画面。</p>
+      </article>
+      <article class="card">
+        <p class="tag">时钟</p>
+        <h3>uptime 与 RTC 分开</h3>
+        <p>uptime 已由周期数驱动；RTC 仍是占位，am-tests 的日期固定 1900-0-0。要看真实时间，需要另外实现 RTC 或从主机时间换算。</p>
+      </article>
+    </div>
+    <div class="note"><strong>PDK / ECC：</strong>PDK 已解压并 patch：<code>/home/user/icsprout55-pdk</code>；ECC 0.1.0a10 与 Yosys 0.71 已就绪，<code>PATH</code>、<code>PDK_HOME</code>、<code>CHIPCOMPILER_OSS_CAD_DIR</code> 已写入 <code>~/.zshrc</code>/<code>~/.bashrc</code>。light 与 minirv 的 <code>syn_sta</code> 已完成，NPC 综合频率 453MHz；后端物理设计后还会下降。</div>
+  </section>
+
+  <section class="section" id="reproduce">
+    <p class="kicker">09 / 复现命令</p>
+    <h2>一条链路的命令速查</h2>
+    <p class="section-intro">下面的命令假设仓库在 <code>~/YSYX/ysyx-workbench</code>，AM 相关仓库在 <code>AM/</code>，archbench 在 workbench 根。zsh 下先 <code>exec zsh -l</code>；bash 下手动 export。</p>
+
+    <pre><span class="cm"># 环境</span>
+export AM_HOME=$HOME/YSYX/ysyx-workbench/AM/abstract-machine
+export NPC_HOME=$HOME/YSYX/ysyx-workbench/npc
+export BENCH_HOME=$HOME/YSYX/ysyx-workbench/archbench
+
+<span class="cm"># dummy / hello</span>
+cd ~/YSYX/ysyx-workbench/AM/am-kernels/tests/cpu-tests
+make ARCH=minirv-npc ALL=dummy run
+cd ~/YSYX/ysyx-workbench/AM/am-kernels/kernels/hello
+make ARCH=minirv-npc run
+
+<span class="cm"># riscv-tests / cpu-tests</span>
+cd ~/YSYX/ysyx-workbench/AM/riscv-tests
+make ARCH=minirv-npc run TEST_ISA=i
+cd ~/YSYX/ysyx-workbench/AM/am-kernels/tests/cpu-tests
+make ARCH=minirv-npc run
+
+<span class="cm"># am-kernels 三个 benchmark</span>
+cd ~/YSYX/ysyx-workbench/AM/am-kernels/benchmarks/coremark
+make ARCH=minirv-npc run
+cd ../dhrystone
+make ARCH=minirv-npc run
+cd ../microbench
+make ARCH=minirv-npc run mainargs=test
+
+<span class="cm"># archbench test / train</span>
+cd ~/YSYX/ysyx-workbench/archbench/scripts
+nproc=4 bash run.sh ARCH=minirv-npc mainargs=test
+nproc=2 bash run.sh ARCH=minirv-npc mainargs=train STEPS=5000000000 NPC_RUN=sim
+
+<span class="cm"># llama2 test / FCEUX 字符模式</span>
+cd ~/YSYX/ysyx-workbench/archbench/bench/202.llama2
+make ARCH=minirv-npc run mainargs=test
+cd ~/YSYX/ysyx-workbench/AM/fceux-am
+make clean
+make ARCH=minirv-npc run mainargs=thwaite STEPS=500000000 NPC_RUN=sim
+
+<span class="cm"># am-tests 时钟</span>
+cd ~/YSYX/ysyx-workbench/AM/am-kernels/tests/am-tests
+make ARCH=minirv-npc run mainargs=t STEPS=500000000 NPC_RUN=sim
+
+<span class="cm"># 100MHz / 1GHz 频率切换</span>
+cd ~/YSYX/ysyx-workbench/npc/minirv
+sed -i 's/NPC_FREQ_HZ = 100000000ull/NPC_FREQ_HZ = 1000000000ull/' csrc/npc_sim.cpp csrc/npc_difftest.cpp
+<span class="cm"># 改回 100MHz 就把两处换回来</span></pre>
+
+    <div class="grid2">
+      <article class="card">
+        <p class="tag">怎么读结果</p>
+        <h3>Marks / GEOMEAN / WALL</h3>
+        <ul>
+          <li><code>Marks</code>：NPC 在假设频率下的相对分数。</li>
+          <li><code>GEOMEAN</code>：最终性能指标，对极端值不敏感。</li>
+          <li><code>[WALL]</code>：主机真实耗时，不是 NPC 时间。</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="tag">怎么保存</p>
+        <h3>比较两轮结果</h3>
+        <p>脚本会覆盖 <code>result/</code>。跑完把 <code>result/excel.txt</code> 复制成带标签的文件，例如 <code>excel-train-100mhz.txt</code>、<code>excel-train-1ghz.txt</code>，再比较前两个数和逐项倍数。</p>
+      </article>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>关键入口：<code>笔记/E6 简易运行时环境/00 阶段地图与进度.md</code>、<code>20 时钟行为模型与 timer.c.md</code>、<code>21 FCEUX 字符模式上 NPC.md</code>、<code>22 archbench train 性能评测跑法.md</code>、<code>23 ECC 与 ICsprout55 PDK 环境.md</code>。</p>
+    <p>工程入口：<code>AM/abstract-machine</code>、<code>npc/minirv</code>、<code>archbench</code>、<code>AM/fceux-am</code>。统计时间：2026-11-19。</p>
+  </footer>
+</main>
+</body>
+</html>

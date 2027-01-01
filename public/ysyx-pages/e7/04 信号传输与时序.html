@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="SimpleBus、AXI4、APB 的信号传输流程与时序：可单步播放的取指、写 UART、读 PSRAM 时间线。">
+<title>一个请求的旅行</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
+.stage-flow { display: flex; align-items: stretch; gap: 0; margin-top: 20px; flex-wrap: wrap; }
+.stage { flex: 1 1 0; min-width: 150px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 14px 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.stage:hover { transform: translateY(-1px); }
+.stage.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+.stage .tag { margin-bottom: 4px; }
+.stage h3 { margin: 0 0 4px; font-size: 1rem; }
+.stage p { margin: 0; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+.flow-arrow { display: flex; align-items: center; justify-content: center; padding: 0 6px; color: var(--muted); font-family: var(--mono); font-size: .64rem; white-space: nowrap; }
+.stage-desc { margin-top: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; }
+.trace-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.trace-tabs button, .tl-controls button { font-family: var(--mono); font-size: .78rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.trace-tabs button:hover, .tl-controls button:hover { border-color: var(--accent); color: var(--accent); }
+.trace-tabs button.active { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.tl-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+.tl-controls .ctl-label { font-family: var(--mono); font-size: .74rem; color: var(--muted); margin-right: 4px; }
+.timeline-wrap { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table.tl { border-collapse: collapse; min-width: 980px; font-family: var(--mono); font-size: .7rem; }
+table.tl th, table.tl td { border: 1px solid var(--line); padding: 5px 7px; text-align: center; white-space: nowrap; }
+table.tl th { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); }
+table.tl th.sig, table.tl td.sig { text-align: left; font-family: var(--mono); min-width: 160px; max-width: 220px; color: var(--ink); background: var(--panel); position: sticky; left: 0; z-index: 1; }
+table.tl tr.group td { background: var(--accent-soft); font-family: var(--cond); font-weight: 600; color: var(--ink); text-align: left; }
+table.tl td.hi { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+table.tl td.lo { color: var(--muted); }
+table.tl td.na { color: var(--line); }
+table.tl td.data { background: var(--warm-soft); color: var(--warm); }
+table.tl td.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.tl th.cur { background: var(--accent); color: var(--panel); }
+#tl-desc { margin-top: 14px; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 10px 10px 0; font-size: .92rem; min-height: 3.6em; box-shadow: var(--shadow); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.tl-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.tl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); }
+.tl-legend .hi { background: var(--accent-soft); border-color: var(--accent); }
+.tl-legend .data { background: var(--warm-soft); border-color: var(--warm); }
+.tl-legend .na { background: var(--panel); }
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.rule-grid .card p { margin-bottom: 6px; }
+.rule-grid .card .mini { font-family: var(--mono); font-size: .74rem; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; margin-top: 8px; }
+@media (max-width: 820px) {
+  .stage-flow { gap: 10px; }
+  .flow-arrow { display: none; }
+  .stage { min-width: 100%; }
+  .rule-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · 信号与时序</p>
+    <h1>一个请求的旅行<br><span class="thin">从 CPU 到 Flash，再回来</span></h1>
+    <p class="lead">同一个访存请求，在 SimpleBus 里叫 <code>reqValid/addr</code>，在 AXI 里叫 <code>ARVALID/ARADDR</code>，在 APB 里叫 <code>PSEL/PENABLE/PADDR</code>。这一页把每个阶段的信号、握手和等待画成一条可以单步播放的时间线。</p>
+    <ul class="facts">
+      <li><span class="val">5 stages</span><span class="lab">CPU → Bridge → AXI → APB → Device</span></li>
+      <li><span class="val">3 protocols</span><span class="lab">SimpleBus / AXI4 / APB</span></li>
+      <li><span class="val">1 pulse</span><span class="lab">reqValid</span></li>
+      <li><span class="val">任意等待</span><span class="lab">respValid 才采数据</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#journey">01 五站旅行</a>
+    <a href="#timeline">02 可播放时间线</a>
+    <a href="#rules">03 握手规则</a>
+    <a href="#myths">04 常见误解</a>
+  </nav>
+
+  <section class="section" id="journey">
+    <p class="kicker">01 / 五站旅行</p>
+    <h2>请求被一层层“换信封”</h2>
+    <p class="section-intro">CPU 只写 SimpleBus 的信封；MemBridge 把它换成 AXI 的五组通道；AXI4ToAPB 再换成 APB 的两相读写；APBFanout 按地址投递到设备。响应沿着原路回来，最后变成 CPU 的 <code>respValid + rdata</code>。</p>
+
+    <div class="stage-flow" id="stage-flow">
+      <div class="stage active" data-stage="0">
+        <p class="tag">Stage 1</p>
+        <h3>CPU / SimpleBus</h3>
+        <p>IFU/LSU 发 <code>reqValid</code>、<code>addr</code>，必要时带 <code>wen/wdata/wmask/size</code>；等 <code>respValid</code>。</p>
+      </div>
+      <div class="flow-arrow">SimpleBus</div>
+      <div class="stage" data-stage="1">
+        <p class="tag blue">Stage 2</p>
+        <h3>MemBridge</h3>
+        <p>把请求换成 AXI：读走 AR/R，写走 AW/W/B；把响应换回 <code>respValid</code>。</p>
+      </div>
+      <div class="flow-arrow">AXI4</div>
+      <div class="stage" data-stage="2">
+        <p class="tag blue">Stage 3</p>
+        <h3>AXI4ToAPB</h3>
+        <p>AR/AW 握手后，先 APB setup，再 access；等 <code>PREADY</code>，把 <code>PRDATA</code> 换成 R。</p>
+      </div>
+      <div class="flow-arrow">APB</div>
+      <div class="stage" data-stage="3">
+        <p class="tag warm">Stage 4</p>
+        <h3>APBFanout</h3>
+        <p>看 <code>PADDR</code> 选一个设备，把 <code>PSEL</code> 送过去；把设备的 <code>PREADY/PRDATA</code> 选回来。</p>
+      </div>
+      <div class="flow-arrow">APB</div>
+      <div class="stage" data-stage="4">
+        <p class="tag warm">Stage 5</p>
+        <h3>Device</h3>
+        <p>UART/SPI/PSRAM 真正执行读写。UART 是 8 位寄存器，SPI 走 Flash XIP，PSRAM 是主存。</p>
+      </div>
+    </div>
+
+    <div class="stage-desc" id="stage-desc">
+      <strong>CPU / SimpleBus：</strong> IFU 或 LSU 把 <code>reqValid</code> 拉高一拍，同时给出地址；如果是 store，再给 <code>wen/wdata/wmask/size</code>。CPU 随后等 <code>respValid</code>，不假设固定拍数。
+    </div>
+
+    <div class="note">
+      <strong>点上面的站点。</strong> 每个阶段负责的协议不同，但做的是同一件事：把“有请求”和“有响应”这两件事，沿着自己的握手规则传下去。
+    </div>
+  </section>
+
+  <section class="section" id="timeline">
+    <p class="kicker">02 / 可播放时间线</p>
+    <h2>一拍一拍看：谁先拉高，谁在等谁</h2>
+    <p class="section-intro">下面三条时间线分别是“从 Flash 取指”“写 UART”“从 PSRAM 读”。用 <strong>上一拍 / 下一拍 / 播放</strong> 单步看信号；下面的文字会解释当前拍发生了什么。</p>
+
+    <div class="trace-tabs" id="trace-tabs">
+      <button class="active" data-trace="fetch">取指 Flash</button>
+      <button data-trace="store">写 UART</button>
+      <button data-trace="load">读 PSRAM</button>
+    </div>
+
+    <div class="tl-controls">
+      <span class="ctl-label" id="trace-name">取指 Flash（PC = 0x3000_0000）</span>
+      <button id="tl-reset">重置</button>
+      <button id="tl-prev">上一拍</button>
+      <button id="tl-next">下一拍</button>
+      <button id="tl-play">播放</button>
+    </div>
+
+    <div class="timeline-wrap">
+      <table class="tl" id="tl-table"></table>
+    </div>
+
+    <div class="tl-legend">
+      <span><i class="hi"></i> 1 = 有效</span>
+      <span><i></i> 0 = 无效</span>
+      <span><i class="na"></i> - = 无关 / 空闲</span>
+      <span><i class="data"></i> A/I/D/H = 地址 / 指令 / 数据 / 字符</span>
+      <span>state 行是 MemBridge 的示意状态</span>
+    </div>
+
+    <div id="tl-desc">C1：IFU 拉高 reqValid，addr = 0x3000_0000；MemBridge 同时把 ARVALID 拉高。</div>
+
+    <div class="note">
+      <strong>这是示意时序。</strong> 实际拍数会被 CDC、AXI 仲裁、APB 设备等待拉长；但“谁先拉高、谁等谁、哪一拍算传输”这三件事不变。当前 <code>flash_read</code> 还是 <code>assert(0)</code>，所以实际仿真会在 C4 附近停住；这里画的是假设它返回数据后的完整链路。
+    </div>
+  </section>
+
+  <section class="section" id="rules">
+    <p class="kicker">03 / 握手规则</p>
+    <h2>四句话记住 valid/ready</h2>
+
+    <div class="rule-grid">
+      <div class="card">
+        <p class="tag">valid / ready</p>
+        <h3>同时为 1 才算传输</h3>
+        <p>valid 由发起方拉高，ready 由接收方拉高。只有同一拍两者都为 1，数据才算被接收。valid 不能等 ready 才拉高；ready 可以等 valid。</p>
+        <div class="mini">clk     _/‾\_/‾\_/‾\_
+valid   __/‾‾‾‾‾\______
+ready   ______/‾‾‾\____
+xfer    ______|X|______</div>
+      </div>
+      <div class="card">
+        <p class="tag">reqValid</p>
+        <h3>一拍脉冲，不是时钟使能</h3>
+        <p>CPU 只在“这一拍有真请求”时把 reqValid 拉高，下一拍就撤。一直拉高会让 MemBridge 以为你连续发请求，AXI 会重复发起事务。</p>
+        <div class="mini">reqValid  __/‾\__________
+addr       X A X__________
+respValid  ________/‾\____</div>
+      </div>
+      <div class="card">
+        <p class="tag warm">APB</p>
+        <h3>setup 然后 access</h3>
+        <p>第一相 <code>PSEL=1, PENABLE=0</code>，地址/控制有效；第二相 <code>PSEL=1, PENABLE=1</code>，等 <code>PREADY=1</code>。读数据在 access 阶段返回。</p>
+        <div class="mini">PSEL     __/‾‾‾‾‾\____
+PENABLE  ____/‾‾‾\____
+PREADY   ______/‾\____
+PRDATA   ______X D X____</div>
+      </div>
+      <div class="card">
+        <p class="tag blue">R 与 B</p>
+        <h3>load 等 R，store 等 B</h3>
+        <p>读事务的数据在 AXI 的 R 通道；写事务的完成在 B 通道。MemBridge 对 load 把 <code>lsu.respValid</code> 接 R，对 store 接 B。等错通道会永远等不到。</p>
+        <div class="mini">load : AR → R → respValid
+store: AW/W → B → respValid</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="myths">
+    <p class="kicker">04 / 常见误解</p>
+    <h2>把“等待”画出来，就不会再猜</h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>误解</th><th>实际</th><th>看哪根线</th></tr></thead>
+        <tbody>
+          <tr><td>reqValid 是时钟使能</td><td>它是一拍请求脉冲</td><td>reqValid 是否只高了一拍</td></tr>
+          <tr><td>respValid 下一拍一定来</td><td>可能晚很多拍；CDC/APB/设备都会加延迟</td><td>respValid 哪一拍才高</td></tr>
+          <tr><td>valid 和 ready 有先后</td><td>没有；同一拍都为 1 才传输</td><td>看握手那一拍</td></tr>
+          <tr><td>PSEL 拉高就完成了</td><td>还要 PENABLE + PREADY</td><td>PREADY 哪一拍为 1</td></tr>
+          <tr><td>store 也从 R 返回</td><td>store 的完成在 B</td><td>lsu.respValid 接的是 R 还是 B</td></tr>
+          <tr><td>AXI 地址会原样到 Flash</td><td>Flash 看到的是窗口内偏移</td><td>0x3000_0000 → offset 0x00000000</td></tr>
+          <tr><td>UART 是 32 位寄存器</td><td>UART 寄存器是 8 位，APB 是 32 位</td><td>写 UART 用 sb，paddr[1:0] 选 lane</td></tr>
+          <tr><td>CDC 只是“多打一拍”</td><td>它可能让响应晚很多拍；必须等 respValid</td><td>不要在 CPU 里数固定拍数</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>一句话总结。</strong> CPU 发一个脉冲，MemBridge 换成 AXI 的握手，AXI4ToAPB 换成 APB 的两相，APBFanout 选设备；响应沿原路回来，最后只有 <code>respValid</code> 拉高的那一拍，<code>rdata</code> 才算数。
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>参考：<code>ysyxSoC/src/amba/MemBridge.scala</code>、<code>src/amba/AXI4ToAPB.scala</code>、<code>src/SoC.scala</code>、<code>perip/flash/flash.v</code>、<code>perip/uart16550/rtl/uart_top_apb.v</code>。</p>
+    <p>时间线是教学示意，不是逐周期仿真记录；实际拍数以你的 SoC 仿真波形为准。</p>
+  </footer>
+</main>
+
+<script>
+const STAGE_INFO = [
+  "<strong>CPU / SimpleBus：</strong> IFU 或 LSU 把 <code>reqValid</code> 拉高一拍，同时给出地址；如果是 store，再给 <code>wen/wdata/wmask/size</code>。CPU 随后等 <code>respValid</code>，不假设固定拍数。",
+  "<strong>MemBridge：</strong> 把 SimpleBus 请求翻译成 AXI4。读走 AR/R，写走 AW/W/B；IFU 和 LSU 共用一个 AXI master，LSU load 对 AR 有优先权。响应回来后再拉高对应通道的 <code>respValid</code>。",
+  "<strong>AXI4ToAPB：</strong> 一次只处理一条事务。AR/AW 握手后进入 APB setup（<code>PSEL=1, PENABLE=0</code>），再进 access（<code>PENABLE=1</code>），等 <code>PREADY=1</code>；读数据变成 AXI R，写完成变成 AXI B。",
+  "<strong>APBFanout：</strong> 按 <code>PADDR</code> 译码，把 <code>PSEL</code> 送给 UART、SPI、PSRAM 或 MyGPIO 中的一个；再把被选中设备的 <code>PREADY/PRDATA</code> 选回 AXI4ToAPB。",
+  "<strong>Device：</strong> UART16550 是 8 位寄存器，SPI master 负责 Flash XIP，PSRAM 控制器是主存。设备按自己的节奏拉 <code>PREADY</code>；CPU 只能等，不能猜。"
+];
+
+const TRACES = {
+  fetch: {
+    name: "取指 Flash（PC = 0x3000_0000）",
+    cycles: 9,
+    stageByCycle: [0, 1, 2, 3, 4, 0, 0, 0, 0],
+    rows: [
+      { group: "CPU / SimpleBus", name: "ifu_reqValid", vals: ["1","0","0","0","0","0","0","0","0"] },
+      { group: "CPU / SimpleBus", name: "ifu_addr", vals: ["0x3000_0000","-","-","-","-","-","-","-","-"] },
+      { group: "CPU / SimpleBus", name: "ifu_respValid", vals: ["0","0","0","0","1","0","0","0","0"] },
+      { group: "CPU / SimpleBus", name: "ifu_rdata", vals: ["-","-","-","-","I","-","-","-","-"] },
+      { group: "MemBridge (IFU FSM)", name: "state", vals: ["idle","waitARready","waitRvalid","waitRvalid","waitRvalid","idle","idle","idle","idle"] },
+      { group: "MemBridge / AXI4 (read)", name: "arvalid", vals: ["1","1","0","0","0","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (read)", name: "arready", vals: ["0","1","0","0","0","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (read)", name: "rvalid", vals: ["0","0","0","0","1","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (read)", name: "rready", vals: ["0","0","1","1","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "psel", vals: ["0","0","1","1","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "penable", vals: ["0","0","0","1","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "pwrite", vals: ["0","0","0","0","0","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "pready", vals: ["0","0","0","0","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "prdata", vals: ["-","-","-","-","I","-","-","-","-"] },
+      { group: "Device", name: "SPI / Flash", vals: ["-","-","setup","read cmd","flash_read","-","-","-","-"] }
+    ],
+    desc: [
+      "C1：IFU 拉高 reqValid，addr = 0x3000_0000；MemBridge 同时把 ARVALID 拉高。",
+      "C2：ARVALID/ARREADY 握手；MemBridge 进入 waitRvalid；AXI4ToAPB 接走地址。",
+      "C3：APB setup：PSEL=1，PENABLE=0；APBFanout 选中 SPI/Flash。",
+      "C4：APB access：PENABLE=1；SPI 把读命令和地址发给 Flash，Flash 调用 flash_read。",
+      "C5：假设 flash_read 返回数据：PREADY=1，AXI RVALID=1；MemBridge 把 respValid 和指令交给 IFU。",
+      "C6：IFU 拿到第一条指令，开始执行。",
+      "C7：后续取指继续走同样的链路。",
+      "C8：每次取指都可能等很多拍，CPU 只认 respValid。",
+      "C9：如果总线没通，最先表现为 reqValid 发了但 respValid 永远不来。"
+    ]
+  },
+  store: {
+    name: "写 UART（0x1000_0000）",
+    cycles: 6,
+    stageByCycle: [0, 1, 2, 3, 4, 0],
+    rows: [
+      { group: "CPU / SimpleBus", name: "lsu_reqValid", vals: ["1","0","0","0","0","0"] },
+      { group: "CPU / SimpleBus", name: "lsu_addr", vals: ["0x1000_0000","-","-","-","-","-"] },
+      { group: "CPU / SimpleBus", name: "lsu_wen", vals: ["1","0","0","0","0","0"] },
+      { group: "CPU / SimpleBus", name: "lsu_wdata", vals: ["H","-","-","-","-","-"] },
+      { group: "CPU / SimpleBus", name: "lsu_wmask", vals: ["0x1","-","-","-","-","-"] },
+      { group: "CPU / SimpleBus", name: "lsu_respValid", vals: ["0","0","0","0","1","0"] },
+      { group: "MemBridge (LSU FSM)", name: "state", vals: ["idle","waitAWready","waitBvalid","waitBvalid","waitBvalid","idle"] },
+      { group: "MemBridge / AXI4 (write)", name: "awvalid", vals: ["1","1","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (write)", name: "awready", vals: ["0","1","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (write)", name: "wvalid", vals: ["1","1","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (write)", name: "wready", vals: ["0","1","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (write)", name: "bvalid", vals: ["0","0","0","0","1","0"] },
+      { group: "MemBridge / AXI4 (write)", name: "bready", vals: ["0","0","1","1","1","0"] },
+      { group: "AXI4ToAPB + APB", name: "psel", vals: ["0","0","1","1","1","0"] },
+      { group: "AXI4ToAPB + APB", name: "penable", vals: ["0","0","0","1","1","0"] },
+      { group: "AXI4ToAPB + APB", name: "pwrite", vals: ["0","0","1","1","1","0"] },
+      { group: "AXI4ToAPB + APB", name: "pready", vals: ["0","0","0","0","1","0"] },
+      { group: "AXI4ToAPB + APB", name: "pwdata", vals: ["-","-","H","H","-","-"] },
+      { group: "Device", name: "UART", vals: ["-","-","setup","THR write","send/B","-"] }
+    ],
+    desc: [
+      "C1：LSU 拉高 reqValid，addr=0x1000_0000，wen=1，wdata='H'，wmask=0x1；MemBridge 拉高 AWVALID/WVALID。",
+      "C2：AWVALID/AWREADY 和 WVALID/WREADY 握手；MemBridge 进入 waitBvalid。",
+      "C3：APB setup：PSEL=1，PENABLE=0，PWRITE=1；APBFanout 选中 UART。",
+      "C4：APB access：PENABLE=1；UART THR 写入，串口开始发送。",
+      "C5：PREADY=1；AXI BVALID=1；MemBridge 把 lsu.respValid 拉高。",
+      "C6：CPU 退休这条 store，继续取下一条。"
+    ]
+  },
+  load: {
+    name: "读 PSRAM（0x8000_0000）",
+    cycles: 9,
+    stageByCycle: [0, 1, 2, 3, 4, 0, 0, 0, 0],
+    rows: [
+      { group: "CPU / SimpleBus", name: "lsu_reqValid", vals: ["1","0","0","0","0","0","0","0","0"] },
+      { group: "CPU / SimpleBus", name: "lsu_addr", vals: ["0x8000_0000","-","-","-","-","-","-","-","-"] },
+      { group: "CPU / SimpleBus", name: "lsu_wen", vals: ["0","0","0","0","0","0","0","0","0"] },
+      { group: "CPU / SimpleBus", name: "lsu_size", vals: ["2'b10","-","-","-","-","-","-","-","-"] },
+      { group: "CPU / SimpleBus", name: "lsu_respValid", vals: ["0","0","0","0","1","0","0","0","0"] },
+      { group: "CPU / SimpleBus", name: "lsu_rdata", vals: ["-","-","-","-","D","-","-","-","-"] },
+      { group: "MemBridge (LSU FSM)", name: "state", vals: ["idle","waitARready","waitRvalid","waitRvalid","waitRvalid","idle","idle","idle","idle"] },
+      { group: "MemBridge / AXI4 (read)", name: "arvalid", vals: ["1","1","0","0","0","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (read)", name: "arready", vals: ["0","1","0","0","0","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (read)", name: "rvalid", vals: ["0","0","0","0","1","0","0","0","0"] },
+      { group: "MemBridge / AXI4 (read)", name: "rready", vals: ["0","0","1","1","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "psel", vals: ["0","0","1","1","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "penable", vals: ["0","0","0","1","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "pwrite", vals: ["0","0","0","0","0","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "pready", vals: ["0","0","0","0","1","0","0","0","0"] },
+      { group: "AXI4ToAPB + APB", name: "prdata", vals: ["-","-","-","-","D","-","-","-","-"] },
+      { group: "Device", name: "PSRAM", vals: ["-","-","setup","read","data","-","-","-","-"] }
+    ],
+    desc: [
+      "C1：LSU 拉高 reqValid，addr=0x8000_0000，wen=0，size=2'b10；MemBridge 拉高 ARVALID。",
+      "C2：ARVALID/ARREADY 握手；MemBridge 进入 waitRvalid。",
+      "C3：APB setup；APBFanout 选中 PSRAM。",
+      "C4：APB access；PSRAM 控制器执行读。",
+      "C5：PREADY=1；AXI RVALID=1；lsu.rdata 有效；MemBridge 拉高 lsu.respValid。",
+      "C6：CPU 在 DWAIT 看到 respValid，退休 load 并写回 rd。",
+      "C7：继续执行后续指令。",
+      "C8：PSRAM 的延迟不是固定的，实际可能更晚。",
+      "C9：只要等 respValid，晚多少拍都不会采错。"
+    ]
+  }
+};
+
+let curTrace = "fetch";
+let curCycle = 1;
+let timer = null;
+
+function cellClass(v) {
+  if (v === "1") return "hi";
+  if (v === "0") return "lo";
+  if (v === "-") return "na";
+  return "data";
+}
+
+function renderTimeline() {
+  const t = TRACES[curTrace];
+  const table = document.getElementById("tl-table");
+  let html = "<tr><th class=\"sig\">信号</th>";
+  for (let i = 1; i <= t.cycles; i++)
+    html += "<th class=\"" + (i === curCycle ? "cur" : "") + "\">C" + i + "</th>";
+  html += "</tr>";
+  let lastGroup = "";
+  for (const row of t.rows) {
+    if (row.group !== lastGroup) {
+      html += "<tr class=\"group\"><td colspan=\"" + (t.cycles + 1) + "\">" + row.group + "</td></tr>";
+      lastGroup = row.group;
+    }
+    html += "<tr><td class=\"sig\">" + row.name + "</td>";
+    for (let i = 0; i < t.cycles; i++) {
+      const v = row.vals[i];
+      const cls = [cellClass(v), i + 1 === curCycle ? "cur" : ""].filter(Boolean).join(" ");
+      html += "<td class=\"" + cls + "\">" + v + "</td>";
+    }
+    html += "</tr>";
+  }
+  table.innerHTML = html;
+  document.getElementById("trace-name").textContent = t.name;
+  document.getElementById("tl-desc").textContent = t.desc[curCycle - 1];
+  setStage(t.stageByCycle[curCycle - 1]);
+}
+
+function setStage(i) {
+  document.querySelectorAll(".stage").forEach(el => {
+    el.classList.toggle("active", Number(el.dataset.stage) === i);
+  });
+  document.getElementById("stage-desc").innerHTML = STAGE_INFO[i];
+}
+
+function setCycle(n) {
+  const t = TRACES[curTrace];
+  curCycle = Math.max(1, Math.min(t.cycles, n));
+  renderTimeline();
+}
+
+function stopPlay() {
+  if (timer !== null) {
+    clearInterval(timer);
+    timer = null;
+    document.getElementById("tl-play").textContent = "播放";
+  }
+}
+
+document.getElementById("trace-tabs").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-trace]");
+  if (!btn) return;
+  stopPlay();
+  curTrace = btn.dataset.trace;
+  curCycle = 1;
+  document.querySelectorAll("#trace-tabs button").forEach(b => b.classList.toggle("active", b === btn));
+  renderTimeline();
+});
+
+document.getElementById("tl-reset").addEventListener("click", () => { stopPlay(); setCycle(1); });
+document.getElementById("tl-prev").addEventListener("click", () => { stopPlay(); setCycle(curCycle - 1); });
+document.getElementById("tl-next").addEventListener("click", () => { stopPlay(); setCycle(curCycle + 1); });
+document.getElementById("tl-play").addEventListener("click", () => {
+  if (timer !== null) { stopPlay(); return; }
+  document.getElementById("tl-play").textContent = "暂停";
+  timer = setInterval(() => {
+    const t = TRACES[curTrace];
+    if (curCycle >= t.cycles) { stopPlay(); return; }
+    setCycle(curCycle + 1);
+  }, 950);
+});
+
+document.querySelectorAll(".stage").forEach(el => {
+  el.addEventListener("click", () => setStage(Number(el.dataset.stage)));
+});
+
+renderTimeline();
+</script>
+</body>
+</html>

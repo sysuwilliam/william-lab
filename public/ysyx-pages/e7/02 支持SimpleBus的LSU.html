@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="SimpleBus LSU 的具体实现：读写总线信号、三拍 load、三态 IFU、代码、波形验收与性能结果。">
+<title>SimpleBus LSU 与三拍 load</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · 系统总线</p>
+    <h1>LSU 学会写内存<br><span class="thin">读写总线与三拍 load</span></h1>
+    <p class="lead">取指接上总线之后，数据侧也要接。store 要在拍子上写，load 要等一拍数据回来，IFU 还要学会等 load 结束再取指。这一页把<strong>信号、状态机、时序、代码和实测结果</strong>串起来。</p>
+    <ul class="facts">
+      <li><span class="val">5 signals</span><span class="lab">addr / wen / wdata / wmask / rdata</span></li>
+      <li><span class="val">3 cycles</span><span class="lab">load</span></li>
+      <li><span class="val">2 cycles</span><span class="lab">其他指令</span></li>
+      <li><span class="val">0.422</span><span class="lab">hello IPC</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#signals">01 总线信号</a>
+    <a href="#write">02 写协议</a>
+    <a href="#load">03 三拍 load</a>
+    <a href="#fsm">04 状态机</a>
+    <a href="#code">05 代码</a>
+    <a href="#tb">06 测试台</a>
+    <a href="#wave">07 波形验收</a>
+    <a href="#perf">08 性能</a>
+    <a href="#pitfalls">09 常见坑</a>
+  </nav>
+
+  <section class="section" id="signals">
+    <p class="kicker">01 / 总线信号</p>
+    <h2>读地址和写地址合并成一根 addr</h2>
+    <p class="section-intro">LSU 要执行 store，总线必须能写：写地址、写数据、写使能、字节写掩码。因为 load 和 store 不会同时发生，<code>raddr</code> 与 <code>waddr</code> 可以合并成一根 <code>addr</code>；读数据仍然只有一根 <code>rdata</code>。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 380" role="img" aria-label="CPU 与存储器的 SimpleBus：addr、wen、wdata、wmask 向右，rdata 向左">
+          <rect x="50" y="60" width="360" height="250" rx="16" class="d-box am"></rect>
+          <text x="72" y="92" class="d-title">CPU / LSU</text>
+          <text x="72" y="112" class="d-small">one memory operation at a time</text>
+          <text x="72" y="150" class="d-label">load: wen = 0</text>
+          <text x="72" y="176" class="d-label">store: wen = 1</text>
+          <text x="72" y="214" class="d-label">addr is shared by</text>
+          <text x="72" y="238" class="d-label">IFU and LSU</text>
+          <text x="72" y="276" class="d-small">never both in one cycle</text>
+
+          <rect x="750" y="60" width="310" height="250" rx="16" class="d-box"></rect>
+          <text x="774" y="92" class="d-title">Memory</text>
+          <text x="774" y="112" class="d-small">synchronous</text>
+          <text x="774" y="150" class="d-label">write at posedge</text>
+          <text x="774" y="174" class="d-label">read data next cycle</text>
+          <text x="774" y="214" class="d-label">wmask selects bytes</text>
+          <text x="774" y="238" class="d-label">of wdata</text>
+
+          <line x1="410" y1="110" x2="750" y2="110" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="100" class="d-small">addr [31:0]</text>
+          <line x1="410" y1="155" x2="750" y2="155" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="145" class="d-small">wen</text>
+          <line x1="410" y1="200" x2="750" y2="200" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="190" class="d-small">wdata [31:0]</text>
+          <line x1="410" y1="245" x2="750" y2="245" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="235" class="d-small">wmask [3:0]</text>
+          <line x1="750" y1="295" x2="410" y2="295" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="490" y="285" class="d-small">rdata [31:0]</text>
+
+          <text x="50" y="350" class="d-small">read: wen = 0, wdata and wmask are don't-care</text>
+        </svg>
+      </div>
+      <figcaption>Write 方向多三根线：wen、wdata、wmask。Read 仍然只有 addr 和 rdata，区别只是 wen 为 0。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>讲义信号</th><th>方向</th><th>位宽</th><th>含义</th><th>本项目对应</th></tr></thead>
+        <tbody>
+          <tr><td><code>lsu_addr</code></td><td>CPU 到 MEM</td><td>32</td><td>读/写地址共用</td><td><code>exu_mem_addr</code> / <code>mem_addr</code></td></tr>
+          <tr><td><code>lsu_wen</code></td><td>CPU 到 MEM</td><td>1</td><td>1 表示写，0 表示读</td><td><code>lsu_mem_we</code> / <code>mem_we</code></td></tr>
+          <tr><td><code>lsu_wdata</code></td><td>CPU 到 MEM</td><td>32</td><td>写数据</td><td><code>lsu_mem_wdata</code> / <code>mem_wdata</code></td></tr>
+          <tr><td><code>lsu_wmask</code></td><td>CPU 到 MEM</td><td>4</td><td>逐字节写掩码</td><td><code>lsu_mem_be</code> / <code>mem_be</code></td></tr>
+          <tr><td><code>lsu_rdata</code></td><td>MEM 到 CPU</td><td>32</td><td>读数据，晚一拍</td><td><code>lsu_rdata</code> / <code>mem_rdata</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>读使能不是必须的，但保留有好处。</strong> 读不会改变状态，所以没有 <code>ren</code> 也能工作；但有了它，存储器在非读周期可以不动作，省能耗。本项目保留 <code>mem_re</code>，并用 <code>exec_valid</code> 门控，避免 IDLE 和 LOAD 拍出现假读。
+    </div>
+  </section>
+
+  <section class="section" id="write">
+    <p class="kicker">02 / 写协议</p>
+    <h2>wmask 决定一个字的哪几个字节真的写进去</h2>
+    <p class="section-intro">store 可能只写一个字节（<code>sb</code>），也可能写整字（<code>sw</code>）。存储器不能用「写整字」的粗暴方式覆盖邻居，所以要用 <code>wmask</code> 做按字节的读改写。</p>
+
+    <div class="pre">
+if (wen) M[addr] = (wdata &amp; wmask_full) | (M[addr] &amp; ~wmask_full)
+    </div>
+    <p class="section-intro"><code>wmask_full</code> 是把 4 位掩码按位展开成 32 位的结果。某一字节的掩码为 1，就用 <code>wdata</code> 对应字节覆盖；为 0 就保留原值。LSU 的 <code>mem_be</code> 已经按 <code>sb</code>/<code>sw</code> 生成了这 4 位：<code>sb</code> 是独热，<code>sw</code> 是全 1。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>操作</th><th>C1</th><th>C2</th><th>C3</th></tr></thead>
+        <tbody>
+          <tr><td>load</td><td><code>addr</code>，<code>wen = 0</code></td><td><code>rdata</code> 有效</td><td>无</td></tr>
+          <tr><td>store</td><td><code>addr</code>，<code>wen = 1</code>，<code>wdata</code>，<code>wmask</code></td><td>时钟沿完成写入</td><td>无</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>store 只需要两拍。</strong> 取指一拍，译码执行时把 <code>wen/wdata/wmask</code> 摆好，时钟沿写进存储器，这条指令就结束了。真正多出来的一拍是 load 的读延迟，不是写延迟。
+    </div>
+  </section>
+
+  <section class="section" id="load">
+    <p class="kicker">03 / 三拍 load</p>
+    <h2>load 的第 3 拍：数据回来，写回寄存器</h2>
+    <p class="section-intro">load 的地址在 WAIT 拍发出，存储器在上升沿锁存读结果，下一拍 LOAD 才拿到 <code>lsu_rdata</code>。所以 load 从取指到写回要三拍。</p>
+
+    <div class="grid3">
+      <div class="card">
+        <p class="tag">C1</p>
+        <h3>IDLE：取指</h3>
+        <p><code>ifu_raddr = pc</code>，把 load 指令的地址发给存储器。这一拍没有有效指令。</p>
+      </div>
+      <div class="card">
+        <p class="tag blue">C2</p>
+        <h3>WAIT：发读请求</h3>
+        <p><code>inst = ifu_rdata</code>，译码发现是 load。LSU 把 <code>lsu_addr</code> 摆好，<code>lsu_wen = 0</code>。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">C3</p>
+        <h3>LOAD：写回</h3>
+        <p><code>lsu_rdata</code> 有效，WBU 把数据写进 <code>rd</code>。这一拍 <code>pc</code> 前进到下一条。</p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>拍</th><th>state</th><th>ifu_raddr</th><th>inst</th><th>exec_valid</th><th>commit_valid</th><th>pc_en</th><th>发生什么</th></tr></thead>
+        <tbody>
+          <tr><td>C1</td><td>IDLE</td><td>pc（load）</td><td>NOP</td><td>0</td><td>0</td><td>0</td><td>发出取指请求</td></tr>
+          <tr><td>C2</td><td>WAIT</td><td>pc（load）</td><td>LOAD</td><td>1</td><td>0</td><td>0</td><td>LSU 发出读请求，pc 不动</td></tr>
+          <tr><td>C3</td><td>LOAD</td><td>pc（load，保持）</td><td>LOAD</td><td>0</td><td>1</td><td>1</td><td>lsu_rdata 有效，写回，pc 前进</td></tr>
+          <tr><td>C4</td><td>IDLE</td><td>pc + 4</td><td>NOP</td><td>0</td><td>0</td><td>0</td><td>取下一条指令</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>为什么 IFU 要等 load 结束？</strong> 最直接的实现里，LOAD 拍仍然让 <code>ifu_raddr = pc</code> 并保持 <code>inst = 唯一的 load 指令</code>。如果这时提前取下一 条，<code>ifu_rdata</code> 就变成下一条指令，IDU/WBU 会丢掉 load 的 <code>rd</code> 和 <code>wb_sel</code>，写回就错了。讲义要求 load 结束后再取指，正好避开了这个问题。
+    </div>
+  </section>
+
+  <section class="section" id="fsm">
+    <p class="kicker">04 / 状态机</p>
+    <h2>三态：IDLE、WAIT、LOAD</h2>
+    <p class="section-intro">在原来的两态后面加一个 LOAD。关键不是多一个状态，而是把「执行」和「退休」拆成两个信号：<code>exec_valid</code> 和 <code>commit_valid</code>。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 420" role="img" aria-label="IFU 三态状态机：IDLE 取指，WAIT 执行或发 load 请求，LOAD 等数据并写回">
+          <rect x="50" y="120" width="250" height="170" rx="16" class="d-box am"></rect>
+          <text x="72" y="156" class="d-title">IDLE</text>
+          <text x="72" y="190" class="d-label">raddr = pc</text>
+          <text x="72" y="216" class="d-label">inst = NOP</text>
+          <text x="72" y="242" class="d-label">no exec, no commit</text>
+
+          <rect x="435" y="120" width="250" height="170" rx="16" class="d-box ok"></rect>
+          <text x="457" y="156" class="d-title">WAIT</text>
+          <text x="457" y="190" class="d-label">inst = ifu_rdata</text>
+          <text x="457" y="216" class="d-label">exec_valid = 1</text>
+          <text x="457" y="242" class="d-label">load ? -> LOAD : commit</text>
+
+          <rect x="820" y="120" width="250" height="170" rx="16" class="d-box sim"></rect>
+          <text x="842" y="156" class="d-title">LOAD</text>
+          <text x="842" y="190" class="d-label">inst = held load</text>
+          <text x="842" y="216" class="d-label">commit_valid = 1</text>
+          <text x="842" y="242" class="d-label">WBU writeback</text>
+
+          <line x1="300" y1="205" x2="435" y2="205" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="368" y="190" class="d-small" text-anchor="middle">every clock</text>
+
+          <line x1="685" y1="205" x2="820" y2="205" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="752" y="190" class="d-small" text-anchor="middle">lsu_re &amp; ~stop_now</text>
+
+          <path d="M945,290 L945,360 L175,360 L175,290" class="d-arrow-warm" marker-end="url(#arrow-warm)"></path>
+          <text x="560" y="382" class="d-small" text-anchor="middle">every clock</text>
+
+          <text x="50" y="410" class="d-small">WAIT -> IDLE when the instruction is not a load, or when stop_now is set.</text>
+        </svg>
+      </div>
+      <figcaption>三个状态，两条前进路径。WAIT 拍决定这一条指令是「直接退休」还是「再等一拍」。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>state</th><th>ifu_raddr</th><th>inst</th><th>exec_valid</th><th>commit_valid</th><th>pc_en</th></tr></thead>
+        <tbody>
+          <tr><td>IDLE</td><td>pc</td><td>NOP</td><td>0</td><td>0</td><td>0</td></tr>
+          <tr><td>WAIT（非 load）</td><td>pc</td><td>ifu_rdata</td><td>1</td><td>1</td><td>1</td></tr>
+          <tr><td>WAIT（load）</td><td>pc</td><td>ifu_rdata</td><td>1</td><td>0</td><td>0</td></tr>
+          <tr><td>LOAD</td><td>pc（保持）</td><td>ifu_rdata（重复）</td><td>0</td><td>1</td><td>1</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">exec_valid</p>
+        <h3>这一拍在「执行」</h3>
+        <p>只覆盖 WAIT。LSU 的读请求、store 的写、ebreak/trap 的判定都用它。load 在 WAIT 拍发请求，所以 <code>exec_valid = 1</code>。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">commit_valid</p>
+        <h3>这一拍在「退休」</h3>
+        <p>非 load 在 WAIT 退休，load 在 LOAD 退休。RF 写、<code>dbg_exec</code> 都用它。load 在 WAIT 拍不能退休，因为数据还没回来。</p>
+      </div>
+    </div>
+
+    <div class="note">
+      <strong>两个信号分开，是这一节的核心。</strong> 如果只用一个 <code>inst_valid</code>，load 要么在 WAIT 拍提前写回（数据还没到），要么在 WAIT 和 LOAD 各算一次（DiffTest 多走一步）。<code>exec_valid</code> 管「做」，<code>commit_valid</code> 管「算数」。
+    </div>
+  </section>
+
+  <section class="section" id="code">
+    <p class="kicker">05 / 代码</p>
+    <h2>IFU、top 和存储器模型</h2>
+    <p class="section-intro">下面是对应本仓库的完整实现。IFU 换成三态；top 的数据侧改成同步读，并把副作用分别接到 <code>exec_valid</code> 与 <code>commit_valid</code>。</p>
+
+    <h3>5.1 IFU.v</h3>
+    <pre><code>`timescale 1ns/1ns
+
+module IFU (
+    input  wire        clk,
+    input  wire        rst,
+    input  wire        jump_en,
+    input  wire [31:0] jump_target,
+    input  wire        stop_now,
+    input  wire [31:0] ifu_rdata,
+    input  wire        lsu_re,
+    output wire [31:0] pc,
+    output wire [31:0] pc_plus4,
+    output wire [31:0] ifu_raddr,
+    output wire [31:0] inst,
+    output wire        exec_valid,
+    output wire        commit_valid
+);
+
+    localparam [1:0] S_IDLE = 2&#x27;b00;
+    localparam [1:0] S_WAIT = 2&#x27;b01;
+    localparam [1:0] S_LOAD = 2&#x27;b10;
+
+    wire [1:0] state;
+    reg  [1:0] state_next;
+    wire       lsu_load;
+
+    assign lsu_load = (state == S_WAIT) &amp; lsu_re;
+
+    always @(*) begin
+        case (state)
+            S_IDLE: state_next = S_WAIT;
+            S_WAIT: state_next = (lsu_load &amp; ~stop_now) ? S_LOAD : S_IDLE;
+            S_LOAD: state_next = S_IDLE;
+            default: state_next = S_IDLE;
+        endcase
+    end
+
+    Reg #(.WIDTH(2), .RESET_VAL(S_IDLE)) u_state (
+        .din(state_next),
+        .dout(state),
+        .wen(1&#x27;b1),
+        .rst(rst),
+        .clk(clk)
+    );
+
+    assign exec_valid   = (state == S_WAIT);
+    assign commit_valid = ((state == S_WAIT) &amp; ~lsu_load) | (state == S_LOAD);
+    assign inst         = (state == S_IDLE) ? 32&#x27;h0000_0013 : ifu_rdata;
+    assign ifu_raddr    = pc;
+
+    wire [31:0] next_pc;
+    wire unused_cout;
+
+    mux #(.WIDTH(32), .NR_IN(2)) u_target_sel (
+        .din({jump_target, pc_plus4}),
+        .sel(jump_en),
+        .dout(next_pc)
+    );
+
+    wire pc_en = (((state == S_WAIT) &amp; ~lsu_load) | (state == S_LOAD)) &amp; ~stop_now;
+
+    Reg #(.WIDTH(32), .RESET_VAL(32&#x27;h8000_0000)) u_PC (
+        .din(next_pc),
+        .dout(pc),
+        .wen(pc_en),
+        .rst(rst),
+        .clk(clk)
+    );
+
+    adder #(.WIDTH(32)) u_pc_plus4 (
+        .a(pc),
+        .b(32&#x27;d4),
+        .sum(pc_plus4),
+        .cin(1&#x27;b0),
+        .cout(unused_cout)
+    );
+
+endmodule
+</code></pre>
+
+    <h3>5.2 top：控制汇总</h3>
+    <p><code>trap/halt/jump_en</code> 用 <code>exec_valid</code>；<code>rf_wen</code> 用 <code>commit_valid</code>。</p>
+    <pre><code>    assign trap     = exec_valid &amp; (illegal | (jump &amp; jump_misalign) | lsu_error);
+    assign halt     = exec_valid &amp; ebreak;
+    assign stop_now = trap | halt;
+    assign jump_en  = exec_valid &amp; jump &amp; ~illegal &amp; ~jump_misalign;
+    assign rf_wen   = rf_we &amp; ~trap &amp; commit_valid;
+
+    wire [31:0] ifu_raddr;
+    wire [31:0] ifu_rdata;
+    wire [31:0] inst;
+    wire        exec_valid;
+    wire        commit_valid;
+</code></pre>
+
+    <h3>5.3 top：IFU 例化</h3>
+    <p>把 LSU 的读请求 <code>lsu_mem_re</code> 送进 IFU，让它在 WAIT 拍判断「这是不是 load」。</p>
+    <pre><code>    IFU u_ifu (
+        .clk(clk),
+        .rst(rst),
+        .jump_en(jump_en),
+        .jump_target(jump_target),
+        .stop_now(stop_now),
+        .ifu_rdata(ifu_rdata),
+        .lsu_re(lsu_mem_re),
+        .pc(pc),
+        .pc_plus4(pc_plus4),
+        .ifu_raddr(ifu_raddr),
+        .inst(inst),
+        .exec_valid(exec_valid),
+        .commit_valid(commit_valid)
+    );
+</code></pre>
+
+    <h3>5.4 top：同步数据读与写</h3>
+    <p>仿真时在读地址的上升沿锁存 <code>pmem_read</code>；store 只在 <code>exec_valid</code> 拍写。综合分支直接接外部同步存储器的 <code>data_rdata</code>。</p>
+    <pre><code>`ifdef SYNTHESIS
+    wire [31:0] lsu_rdata;
+    wire [31:0] mem_rdata;
+    assign lsu_rdata = data_rdata;
+    assign mem_rdata = lsu_rdata;
+`else
+    reg [31:0] lsu_rdata_r;
+    wire [31:0] lsu_rdata;
+    wire [31:0] mem_rdata;
+    assign lsu_rdata = lsu_rdata_r;
+    assign mem_rdata = lsu_rdata;
+
+    always @(posedge clk) begin
+        if (rst)
+            lsu_rdata_r &lt;= 32&#x27;b0;
+        else if (exec_valid &amp;&amp; lsu_mem_re)
+            lsu_rdata_r &lt;= pmem_read(exu_mem_addr);
+        else if (exec_valid &amp;&amp; lsu_mem_we)
+            lsu_rdata_r &lt;= 32&#x27;b0;
+    end
+`endif
+
+    assign mem_addr  = exu_mem_addr;
+    assign mem_wdata = lsu_mem_wdata;
+    assign mem_be    = lsu_mem_be;
+    assign mem_re    = lsu_mem_re &amp; exec_valid;
+    assign mem_we    = lsu_mem_we &amp; exec_valid;
+
+`ifndef SYNTHESIS
+    always @(posedge clk) begin
+        if (!rst &amp;&amp; exec_valid &amp;&amp; lsu_mem_we)
+            pmem_write(exu_mem_addr, lsu_mem_wdata, {4&#x27;b0000, lsu_mem_be});
+    end
+`endif
+</code></pre>
+
+    <h3>5.5 top：调试输出</h3>
+    <p><code>dbg_exec = commit_valid</code>；两个调试标志只在 <code>exec_valid</code> 拍更新。</p>
+    <pre><code>    assign dbg_exec = commit_valid;
+
+    Reg #(.WIDTH(1)) u_dbg_halt (
+        .din(halt),
+        .dout(dbg_halt),
+        .wen(exec_valid),
+        .rst(rst),
+        .clk(clk)
+    );
+
+    Reg #(.WIDTH(1)) u_dbg_trap (
+        .din(trap),
+        .dout(dbg_trap),
+        .wen(exec_valid),
+        .rst(rst),
+        .clk(clk)
+    );
+
+`ifndef SYNTHESIS
+    always @(posedge clk) begin
+        if (!rst &amp;&amp; exec_valid &amp;&amp; halt)
+            npc_ebreak_halt();
+    end
+`endif
+</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>副作用</th><th>用哪个 valid</th><th>为什么</th></tr></thead>
+        <tbody>
+          <tr><td>LSU 读请求</td><td><code>exec_valid</code></td><td>load 在 WAIT 拍就要把地址发出去</td></tr>
+          <tr><td>store 写 / UART</td><td><code>exec_valid</code></td><td>store 在 WAIT 拍完成，LOAD 拍不能再写一次</td></tr>
+          <tr><td>RF 写</td><td><code>commit_valid</code></td><td>load 的数据到 LOAD 拍才有效</td></tr>
+          <tr><td><code>dbg_exec</code></td><td><code>commit_valid</code></td><td>一条指令只算一次退休</td></tr>
+          <tr><td>ebreak / trap</td><td><code>exec_valid</code></td><td>异常在 WAIT 拍判定；LOAD 拍不重复判定</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="tb">
+    <p class="kicker">06 / 测试台</p>
+    <h2>DiffTest 只在 commit_valid 那一拍对答案</h2>
+    <p class="section-intro">测试台不需要再改结构：它已经在 <code>clk = 0</code> 的 <code>eval()</code> 之后锁存 <code>dbg_exec</code>，沿后继续用同一个值。现在 <code>dbg_exec = commit_valid</code>，load 会在 LOAD 拍退休，非 load 会在 WAIT 拍退休。</p>
+
+    <div class="pre">
+const bool commit_now = top.dbg_exec;
+    </div>
+    <p class="section-intro">沿前用 <code>commit_now</code> 让 EMU 执行一次，沿后用同一个值做 PC 和 GPR 比对。load 的 WAIT 拍 <code>commit_valid = 0</code>，所以 EMU 不会提前走一步；LOAD 拍 <code>commit_valid = 1</code>，正好对上写回。</p>
+
+    <div class="note">
+      <strong>为什么不是 <code>exec_valid</code>？</strong> load 在 WAIT 拍 <code>exec_valid = 1</code>，但数据还没回来，RF 还没写。如果这时让 EMU 走一步，沿后比对 GPR 就会发现 load 的目标寄存器不一致。
+    </div>
+  </section>
+
+  <section class="section" id="wave">
+    <p class="kicker">07 / 波形验收</p>
+    <h2>用一条 load 和一条 store 对时序</h2>
+    <p class="section-intro">下面这条 7 条指令的小程序把 store 和 load 都覆盖了：数据放在 <code>0x80000020</code>，<code>sw</code> 写入，<code>lw</code> 读回。实测 15 拍、7 条指令，正好是 7×2 再加 load 的一拍。</p>
+
+    <div class="pre">
+lui   t0, 0x80000
+addi  t0, t0, 0x20
+lui   a1, 0x12345
+addi  a1, a1, 0x678
+sw    a1, 0(t0)
+lw    a2, 0(t0)
+ebreak
+    </div>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 360" role="img" aria-label="load 三拍的有效信号：WAIT 拍 exec_valid=1，LOAD 拍 commit_valid=1">
+          <text x="280" y="24" class="d-small" text-anchor="middle">C1</text>
+          <text x="480" y="24" class="d-small" text-anchor="middle">C2</text>
+          <text x="680" y="24" class="d-small" text-anchor="middle">C3</text>
+          <text x="880" y="24" class="d-small" text-anchor="middle">C4</text>
+
+          <line x1="180" y1="36" x2="180" y2="300" class="d-grid"></line>
+          <line x1="380" y1="36" x2="380" y2="300" class="d-grid"></line>
+          <line x1="580" y1="36" x2="580" y2="300" class="d-grid"></line>
+          <line x1="780" y1="36" x2="780" y2="300" class="d-grid"></line>
+
+          <text x="20" y="72" class="d-label">state</text>
+          <rect x="180" y="50" width="200" height="44" class="d-box"></rect>
+          <rect x="380" y="50" width="200" height="44" class="d-box ok"></rect>
+          <rect x="580" y="50" width="200" height="44" class="d-box sim"></rect>
+          <rect x="780" y="50" width="200" height="44" class="d-box"></rect>
+          <text x="280" y="76" class="d-strong" text-anchor="middle">IDLE</text>
+          <text x="480" y="76" class="d-strong" text-anchor="middle">WAIT</text>
+          <text x="680" y="76" class="d-strong" text-anchor="middle">LOAD</text>
+          <text x="880" y="76" class="d-strong" text-anchor="middle">IDLE</text>
+
+          <text x="20" y="132" class="d-label">exec_valid</text>
+          <rect x="180" y="110" width="200" height="44" class="d-box"></rect>
+          <rect x="380" y="110" width="200" height="44" class="d-box ok"></rect>
+          <rect x="580" y="110" width="200" height="44" class="d-box"></rect>
+          <rect x="780" y="110" width="200" height="44" class="d-box"></rect>
+          <text x="280" y="136" class="d-strong" text-anchor="middle">0</text>
+          <text x="480" y="136" class="d-strong" text-anchor="middle">1</text>
+          <text x="680" y="136" class="d-strong" text-anchor="middle">0</text>
+          <text x="880" y="136" class="d-strong" text-anchor="middle">0</text>
+
+          <text x="20" y="192" class="d-label">commit_valid</text>
+          <rect x="180" y="170" width="200" height="44" class="d-box"></rect>
+          <rect x="380" y="170" width="200" height="44" class="d-box"></rect>
+          <rect x="580" y="170" width="200" height="44" class="d-box sim"></rect>
+          <rect x="780" y="170" width="200" height="44" class="d-box"></rect>
+          <text x="280" y="196" class="d-strong" text-anchor="middle">0</text>
+          <text x="480" y="196" class="d-strong" text-anchor="middle">0</text>
+          <text x="680" y="196" class="d-strong" text-anchor="middle">1</text>
+          <text x="880" y="196" class="d-strong" text-anchor="middle">0</text>
+
+          <text x="20" y="252" class="d-label">rf_we / dbg_exec</text>
+          <rect x="180" y="230" width="200" height="44" class="d-box"></rect>
+          <rect x="380" y="230" width="200" height="44" class="d-box"></rect>
+          <rect x="580" y="230" width="200" height="44" class="d-box sim"></rect>
+          <rect x="780" y="230" width="200" height="44" class="d-box"></rect>
+          <text x="280" y="256" class="d-strong" text-anchor="middle">0</text>
+          <text x="480" y="256" class="d-strong" text-anchor="middle">0</text>
+          <text x="680" y="256" class="d-strong" text-anchor="middle">1</text>
+          <text x="880" y="256" class="d-strong" text-anchor="middle">0</text>
+
+          <text x="180" y="330" class="d-small">C3 edge: lsu_rdata is valid, RF writes rd, pc advances</text>
+        </svg>
+      </div>
+      <figcaption>load 的两拍分工：WAIT 只发请求，LOAD 才写回。非 load 指令在 WAIT 拍就把 commit_valid 拉高。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>观察点</th><th>预期</th><th>完成</th></tr></thead>
+        <tbody>
+          <tr><td>state</td><td>load 时 IDLE → WAIT → LOAD → IDLE；store 时 IDLE → WAIT → IDLE</td><td><input type="checkbox" class="check" aria-label="完成"></td></tr>
+          <tr><td><code>lsu_wen</code></td><td>load 的 WAIT 拍为 0；store 的 WAIT 拍为 1</td><td><input type="checkbox" class="check" aria-label="完成"></td></tr>
+          <tr><td><code>lsu_rdata</code></td><td>load 的 LOAD 拍有效；WAIT 拍还是旧值</td><td><input type="checkbox" class="check" aria-label="完成"></td></tr>
+          <tr><td><code>commit_valid</code></td><td>load 只在 LOAD 拍为 1；非 load 在 WAIT 拍为 1</td><td><input type="checkbox" class="check" aria-label="完成"></td></tr>
+          <tr><td><code>pc_en</code></td><td>load 的 WAIT 拍为 0，LOAD 拍为 1</td><td><input type="checkbox" class="check" aria-label="完成"></td></tr>
+          <tr><td>store 写</td><td>只在 WAIT 拍发生一次；LOAD 拍没有第二次</td><td><input type="checkbox" class="check" aria-label="完成"></td></tr>
+          <tr><td>hello</td><td>HIT GOOD TRAP；IPC 约 0.422</td><td><input type="checkbox" class="check" aria-label="完成"></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>旧 E5 的小测试不要直接拿来跑。</strong> <code>tests/E5/prog-lw.txt</code> 这些程序用的是 0x20/0x80 的平地址，和当前 0x80000000 基址不匹配，会报 read/write out of range。验证 load/store 用 hello，或用上面这种带 <code>lui 0x80000</code> 地址的临时程序。
+    </div>
+  </section>
+
+  <section class="section" id="perf">
+    <p class="kicker">08 / 性能</p>
+    <h2>load 多出来的一拍，会体现在 IPC 和 Marks 上</h2>
+    <p class="section-intro">hello 从 2 拍一条变成「非 load 2 拍、load 3 拍」。实测 30467 条指令用了 72249 拍，IPC 0.422；IFU-only 版本是 60934 拍、0.500。多出来的 11315 拍，正好对应程序里的 load 次数。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>版本</th><th>instret</th><th>cycles</th><th>IPC</th></tr></thead>
+        <tbody>
+          <tr><td>单周期 + DPI</td><td>30467</td><td>30467</td><td>1.000</td></tr>
+          <tr><td>IFU 两拍</td><td>30467</td><td>60934</td><td>0.500</td></tr>
+          <tr><td>LSU 加一拍</td><td>30467</td><td>72249</td><td>0.422</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="section-intro">小程序的验证更直接：7 条指令、15 拍，其中一条 load 多花 1 拍；store 没有多花。这正是「load 3 拍、其他 2 拍」的签名。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>benchmark</th><th>IFU-only Marks</th><th>LSU Marks</th><th>变化</th></tr></thead>
+        <tbody>
+          <tr><td>100.blockchain</td><td>596</td><td>506</td><td>-15.1%</td></tr>
+          <tr><td>301.gsim</td><td>643</td><td>534</td><td>-17.0%</td></tr>
+          <tr><td>305.h264</td><td>576</td><td>491</td><td>-14.8%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="section-intro">这三项都 PASS，下降幅度在 15% 到 17% 之间，来自 load 多出的那一拍。访存越密集的程序，掉得越多；纯计算程序受影响较小。</p>
+
+    <p class="section-intro">全量评测命令：</p>
+    <pre><code>cd /home/user/YSYX/ysyx-workbench/npc/minirv
+
+make lint
+
+make sim IMG=../../AM/am-kernels/kernels/hello/build/hello-minirv-npc.bin
+
+make difftest IMG=../../AM/am-kernels/kernels/hello/build/hello-minirv-npc.bin
+
+cd ../../archbench/scripts
+nproc=16 bash run.sh ARCH=minirv-npc mainargs=train NPC_RUN=sim STEPS=5000000000</code></pre>
+    <p class="section-intro">全量结果写到 <code>archbench/result/excel.txt</code>，逐项日志在 <code>archbench/result/&lt;benchmark&gt;.log</code>。<code>NPC_RUN=sim</code> 用于性能；要同时做逐步对拍换成 <code>difftest</code>。</p>
+  </section>
+
+  <section class="section" id="pitfalls">
+    <p class="kicker">09 / 常见坑</p>
+    <h2>症状、原因、第一处检查</h2>
+    <p class="section-intro">这一节最容易错的不是总线信号，而是两个 valid 的分工。下面每条都对应一个具体信号。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>症状</th><th>最可能的原因</th><th>先查什么</th></tr></thead>
+        <tbody>
+          <tr><td>DiffTest 在 load 处多走一步或少走一步</td><td><code>dbg_exec</code> 接了 <code>exec_valid</code></td><td>load 的 WAIT 拍 <code>commit_valid</code> 是否为 0；LOAD 拍是否为 1</td></tr>
+          <tr><td>load 写回的寄存器是旧值</td><td><code>rf_wen</code> 用了 <code>exec_valid</code>，在 WAIT 拍提前写</td><td>load 的 WAIT 拍 <code>rf_wen</code> 是否为 0</td></tr>
+          <tr><td>LOAD 拍又读了一次存储器</td><td>读条件用了 <code>commit_valid</code></td><td><code>lsu_rdata</code> 的读条件是否为 <code>exec_valid &amp; lsu_mem_re</code></td></tr>
+          <tr><td>load 指令丢失，pc 跳到下一条</td><td>load 的 WAIT 拍 <code>pc_en</code> 为 1</td><td><code>pc_en</code> 是否排除了 WAIT + load</td></tr>
+          <tr><td>LOAD 拍 <code>inst</code> 变成下一条</td><td><code>ifu_raddr</code> 在 LOAD 拍没有保持 pc</td><td><code>ifu_raddr</code> 是否恒为 pc</td></tr>
+          <tr><td>非对齐 load 进入了 LOAD</td><td>WAIT → LOAD 没有用 <code>stop_now</code> 门控</td><td><code>state_next</code> 是否为 <code>lsu_load &amp; ~stop_now</code></td></tr>
+          <tr><td>store 写两次</td><td><code>pmem_write</code> 条件用了 <code>commit_valid</code></td><td>store 的写条件是否为 <code>exec_valid &amp; lsu_mem_we</code></td></tr>
+          <tr><td>旧测试报 out of range</td><td>程序用 0x20/0x80 平地址，和 0x80000000 基址不匹配</td><td>用 hello 或带 <code>lui 0x80000</code> 的临时程序</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>对应文件：<code>npc/minirv/vsrc/middle/IFU.v</code>、<code>npc/minirv/vsrc/top/minirv_top.v</code>、<code>npc/minirv/csrc/npc_sim.cpp</code>、<code>npc/minirv/csrc/npc_difftest.cpp</code>。</p>
+    <p>方案基于 E7 讲义「访问可读可写存储器」「支持 SimpleBus 的 LSU」，并结合当前 minirv 的 IFU 两拍结构实现。</p>
+  </footer>
+</main>
+</body>
+</html>

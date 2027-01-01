@@ -46,8 +46,8 @@ Zephyr 是面向资源受限嵌入式设备的开源实时操作系统，官方�
 
 ## 5. 目录
 
-- `D:\IEEE Project\评测\RA4M2-SENSOR\zephyr_led_blinky`
-- `D:\IEEE Project\评测\RA4M2-SENSOR\zephyr_uart_firewater`
+- `C:/path/to/评测/RA4M2-SENSOR/zephyr_led_blinky`
+- `C:/path/to/评测/RA4M2-SENSOR/zephyr_uart_firewater`
 
 ## 6. 工程 1 代码
 
@@ -157,11 +157,11 @@ Zephyr 在这里的优势非常明显：
 ## 8. 构建与烧录命令
 
 ```powershell
-cd D:\Zephyr
+cd C:/path/to/project
 zephyrproject\.venv\Scripts\Activate.ps1
-cd D:\Zephyr\zephyrproject
+cd C:/path/to/zephyrproject
 $env:ZEPHYR_TOOLCHAIN_VARIANT='gnuarmemb'
-$env:GNUARMEMB_TOOLCHAIN_PATH='D:\DevEnv\DevEnv\DevEnv\GNU-tools-for-STM32'
+$env:GNUARMEMB_TOOLCHAIN_PATH='C:/path/to/DevEnv/DevEnv/GNU-tools-for-STM32'
 west build -p always -b ek_ra4m2 apps\ra4m2_led_blinky --build-dir build\ra4m2_led_blinky
 west flash --build-dir build\ra4m2_led_blinky --runner pyocd
 ```

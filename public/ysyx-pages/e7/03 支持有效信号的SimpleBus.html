@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="支持有效信号的 SimpleBus：reqValid/respValid、三态 IFU、任意与随机延迟、带注释代码和实测结果。">
+<title>SimpleBus 握手与随机延迟</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Condensed:wght@600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root {
+  --bg: #F2F6F5;
+  --panel: #FFFFFF;
+  --ink: #0F201D;
+  --muted: #546B66;
+  --line: #CFDBD7;
+  --accent: #0F766E;
+  --accent-soft: #D9EFEB;
+  --warm: #B45309;
+  --warm-soft: #FBEBD3;
+  --blue: #1D4ED8;
+  --blue-soft: #E4EBFC;
+  --good: #15803D;
+  --code-bg: #0B1715;
+  --code-ink: #D9F3EC;
+  --code-muted: #87B3AA;
+  --shadow: 0 1px 2px rgba(15, 32, 29, .06), 0 12px 34px rgba(15, 32, 29, .06);
+  --sans: "IBM Plex Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Noto Sans CJK SC", sans-serif;
+  --mono: "IBM Plex Mono", "Noto Sans CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1211;
+    --panel: #111C1A;
+    --ink: #E7F0ED;
+    --muted: #9BB1AB;
+    --line: #243531;
+    --accent: #5EEAD4;
+    --accent-soft: #0E2E2A;
+    --warm: #FBBF24;
+    --warm-soft: #33260C;
+    --blue: #93B4FF;
+    --blue-soft: #152238;
+    --good: #4ADE80;
+    --code-bg: #07100F;
+    --code-ink: #D9F3EC;
+    --code-muted: #7FA9A0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1211;
+  --panel: #111C1A;
+  --ink: #E7F0ED;
+  --muted: #9BB1AB;
+  --line: #243531;
+  --accent: #5EEAD4;
+  --accent-soft: #0E2E2A;
+  --warm: #FBBF24;
+  --warm-soft: #33260C;
+  --blue: #93B4FF;
+  --blue-soft: #152238;
+  --good: #4ADE80;
+  --code-bg: #07100F;
+  --code-ink: #D9F3EC;
+  --code-muted: #7FA9A0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 34px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.68;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+.hero { padding-block: 16px 8px; }
+.hero::before {
+  content: "";
+  display: block;
+  width: 60px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-bottom: 22px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: .76rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 {
+  margin: 0;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.08;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 .thin { color: var(--muted); font-weight: 600; }
+.lead {
+  max-width: 74ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+.lead strong { color: var(--ink); font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li { border-top: 2px solid var(--line); padding-top: 9px; min-width: 0; }
+.facts .val {
+  display: block;
+  font-family: var(--mono);
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.facts .lab { display: block; font-size: .76rem; color: var(--muted); }
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.toc a {
+  font-family: var(--mono);
+  font-size: .74rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+.section { margin-top: 58px; scroll-margin-top: 18px; }
+.kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h2 {
+  margin: 0 0 10px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--cond);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+p { margin: 0 0 12px; }
+.section > p, .section-intro { max-width: 78ch; color: var(--muted); }
+.section-intro strong, p strong { color: var(--ink); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card h3 { margin-top: 2px; }
+.card p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+.card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+.card li { margin: 3px 0; }
+.tag {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tag.warm { color: var(--warm); }
+.tag.blue { color: var(--blue); }
+.figure {
+  margin: 24px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.scroll { overflow-x: auto; padding: 16px 18px; }
+.scroll svg { display: block; min-width: 980px; width: 100%; height: auto; }
+figcaption {
+  padding: 12px 18px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.table-wrap { overflow-x: auto; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 620px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--cond); font-weight: 600; color: var(--ink); background: var(--accent-soft); }
+td { color: var(--muted); }
+td:first-child { color: var(--ink); }
+tr:last-child td { border-bottom: 0; }
+code {
+  font-family: var(--mono);
+  font-size: .86em;
+  background: var(--accent-soft);
+  padding: .08em .32em;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.pre {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+  background: var(--warm-soft);
+  font-size: .92rem;
+}
+.note strong { color: var(--ink); }
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin: 0 4px 4px 0;
+}
+.pill.warm { color: var(--warm); border-color: var(--warm); }
+.pill.blue { color: var(--blue); border-color: var(--blue); }
+.d-label { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+.d-title { font-family: var(--sans); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-small { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d-strong { font-family: var(--mono); font-size: 11px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.d-accent { fill: var(--accent); }
+.d-warm { fill: var(--warm); }
+.d-blue { fill: var(--blue); }
+.d-box { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }
+.d-box.am { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.hw { fill: var(--warm-soft); stroke: var(--warm); }
+.d-box.sim { fill: var(--blue-soft); stroke: var(--blue); }
+.d-box.ok { fill: var(--accent-soft); stroke: var(--accent); }
+.d-box.old { fill: var(--warm-soft); stroke: var(--warm); }
+.d-arrow { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+.d-arrow-warm { stroke: var(--warm); stroke-width: 1.8; fill: none; }
+.d-arrow-gray { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.d-arrow-blue { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+.d-wave { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.d-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.check { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 3px; }
+.footer {
+  margin-top: 64px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer code { font-size: .78rem; }
+a { color: var(--accent); }
+@media (max-width: 820px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .section { margin-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+pre { margin: 14px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: .78rem; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path></marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"></path></marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"></path></marker>
+  </defs>
+</svg>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">E7 · 系统总线</p>
+    <h1>总线学会握手<br><span class="thin">reqValid、respValid 与任意延迟</span></h1>
+    <p class="lead">存储器不再保证一拍返回。处理器用 <strong>reqValid</strong> 告诉存储器何时有真请求，存储器用 <strong>respValid</strong> 告诉处理器数据何时有效。这一页给出三态 FSM、带注释的 RTL、LFSR 随机延迟和实测数据。</p>
+    <ul class="facts">
+      <li><span class="val">2 handshakes</span><span class="lab">reqValid / respValid</span></li>
+      <li><span class="val">3 states</span><span class="lab">IDLE / FETCH / DWAIT</span></li>
+      <li><span class="val">1..20+</span><span class="lab">访存延迟</span></li>
+      <li><span class="val">0.382</span><span class="lab">hello IPC @ delay 1</span></li>
+    </ul>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#why">01 为什么握手</a>
+    <a href="#protocol">02 协议时序</a>
+    <a href="#fsm">03 状态机</a>
+    <a href="#code">04 代码</a>
+    <a href="#random">05 随机延迟</a>
+    <a href="#tb">06 测试台</a>
+    <a href="#run">07 运行与结果</a>
+    <a href="#perf">08 性能</a>
+    <a href="#pitfalls">09 常见坑</a>
+  </nav>
+
+  <section class="section" id="why">
+    <p class="kicker">01 / 为什么握手</p>
+    <h2>存储器不再“随叫随到”</h2>
+    <p class="section-intro">固定 1 拍读延迟通常只有 SRAM 能轻松做到，但它贵。DRAM 等更便宜的存储器读延迟更大，而且可能因为刷新、仲裁等原因随时变长。处理器如果每拍都发请求，存储器会被大量无效请求淹没，系统效率反而下降。</p>
+    <p class="section-intro">于是加两根握手线：</p>
+    <ul class="section-intro">
+      <li><strong>reqValid</strong>：处理器告诉存储器“这一拍有真请求”。没有请求时拉低，存储器就不动作。</li>
+      <li><strong>respValid</strong>：存储器告诉处理器“这一拍的数据/完成信号是真的”。没有响应时拉低，处理器继续等。</li>
+    </ul>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 430" role="img" aria-label="带 reqValid 和 respValid 的 SimpleBus：请求信号向右，响应信号向左">
+          <rect x="50" y="60" width="360" height="300" rx="16" class="d-box am"></rect>
+          <text x="72" y="92" class="d-title">CPU / LSU</text>
+          <text x="72" y="112" class="d-small">request only when needed</text>
+          <text x="72" y="150" class="d-label">reqValid is a pulse</text>
+          <text x="72" y="176" class="d-label">hold addr/wen/wdata/wmask</text>
+          <text x="72" y="214" class="d-label">wait for respValid</text>
+          <text x="72" y="240" class="d-label">before using rdata</text>
+
+          <rect x="760" y="60" width="310" height="300" rx="16" class="d-box"></rect>
+          <text x="784" y="92" class="d-title">Memory</text>
+          <text x="784" y="112" class="d-small">arbitrary latency</text>
+          <text x="784" y="150" class="d-label">only serve reqValid</text>
+          <text x="784" y="176" class="d-label">write at request edge</text>
+          <text x="784" y="214" class="d-label">raise respValid when done</text>
+          <text x="784" y="240" class="d-label">rdata valid with respValid</text>
+
+          <line x1="410" y1="100" x2="760" y2="100" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="90" class="d-small">reqValid</text>
+          <line x1="410" y1="140" x2="760" y2="140" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="130" class="d-small">addr [31:0]</text>
+          <line x1="410" y1="180" x2="760" y2="180" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="170" class="d-small">wen</text>
+          <line x1="410" y1="220" x2="760" y2="220" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="210" class="d-small">wdata [31:0]</text>
+          <line x1="410" y1="260" x2="760" y2="260" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="490" y="250" class="d-small">wmask [3:0]</text>
+          <line x1="760" y1="310" x2="410" y2="310" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="490" y="300" class="d-small">respValid</text>
+          <line x1="760" y1="345" x2="410" y2="345" class="d-arrow-warm" marker-end="url(#arrow-warm)"></line>
+          <text x="490" y="335" class="d-small">rdata [31:0]</text>
+
+          <text x="50" y="400" class="d-small">read: wen = 0; write: wen = 1. reqValid is held high for exactly one cycle.</text>
+        </svg>
+      </div>
+      <figcaption>请求侧多了一根 reqValid，响应侧多了一根 respValid。地址、写数据、写掩码仍然只在请求那一拍有效。</figcaption>
+    </figure>
+
+    <div class="note">
+      <strong>关键区别：响应可能晚很多拍。</strong> 固定延迟版本里，地址的下一拍一定能拿到数据；握手版本里，respValid 可能在第 1、5、10 甚至第 20 拍才拉高。处理器必须一直等，直到看到 respValid。
+    </div>
+  </section>
+
+  <section class="section" id="protocol">
+    <p class="kicker">02 / 协议时序</p>
+    <h2>reqValid 是脉冲，respValid 是回信</h2>
+    <p class="section-intro">处理器只在需要访存的那一拍把 <code>reqValid</code> 拉高，同时摆好 <code>addr/wen/wdata/wmask</code>。存储器看到这一拍就锁存请求，然后按自己的节奏处理；处理完成后把 <code>respValid</code> 拉高一拍，读操作同时给出 <code>rdata</code>。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 400" role="img" aria-label="reqValid 在 C1 拉高一拍，respValid 在 C4 才拉高，表示任意延迟">
+          <text x="280" y="24" class="d-small" text-anchor="middle">C1</text>
+          <text x="450" y="24" class="d-small" text-anchor="middle">C2</text>
+          <text x="620" y="24" class="d-small" text-anchor="middle">C3</text>
+          <text x="790" y="24" class="d-small" text-anchor="middle">C4</text>
+          <text x="960" y="24" class="d-small" text-anchor="middle">C5</text>
+
+          <line x1="180" y1="36" x2="180" y2="320" class="d-grid"></line>
+          <line x1="350" y1="36" x2="350" y2="320" class="d-grid"></line>
+          <line x1="520" y1="36" x2="520" y2="320" class="d-grid"></line>
+          <line x1="690" y1="36" x2="690" y2="320" class="d-grid"></line>
+          <line x1="860" y1="36" x2="860" y2="320" class="d-grid"></line>
+          <line x1="1030" y1="36" x2="1030" y2="320" class="d-grid"></line>
+
+          <text x="20" y="72" class="d-label">reqValid</text>
+          <rect x="180" y="50" width="170" height="44" class="d-box ok"></rect>
+          <rect x="350" y="50" width="170" height="44" class="d-box"></rect>
+          <rect x="520" y="50" width="170" height="44" class="d-box"></rect>
+          <rect x="690" y="50" width="170" height="44" class="d-box"></rect>
+          <rect x="860" y="50" width="170" height="44" class="d-box"></rect>
+          <text x="265" y="76" class="d-strong" text-anchor="middle">1</text>
+          <text x="435" y="76" class="d-strong" text-anchor="middle">0</text>
+          <text x="605" y="76" class="d-strong" text-anchor="middle">0</text>
+          <text x="775" y="76" class="d-strong" text-anchor="middle">0</text>
+          <text x="945" y="76" class="d-strong" text-anchor="middle">0</text>
+
+          <text x="20" y="132" class="d-label">addr</text>
+          <rect x="180" y="110" width="170" height="44" class="d-box ok"></rect>
+          <rect x="350" y="110" width="170" height="44" class="d-box old"></rect>
+          <rect x="520" y="110" width="170" height="44" class="d-box old"></rect>
+          <rect x="690" y="110" width="170" height="44" class="d-box old"></rect>
+          <rect x="860" y="110" width="170" height="44" class="d-box old"></rect>
+          <text x="265" y="136" class="d-strong" text-anchor="middle">0x80400000</text>
+          <text x="435" y="136" class="d-strong" text-anchor="middle">DC</text>
+          <text x="605" y="136" class="d-strong" text-anchor="middle">DC</text>
+          <text x="775" y="136" class="d-strong" text-anchor="middle">DC</text>
+          <text x="945" y="136" class="d-strong" text-anchor="middle">DC</text>
+
+          <text x="20" y="192" class="d-label">wen</text>
+          <rect x="180" y="170" width="170" height="44" class="d-box ok"></rect>
+          <rect x="350" y="170" width="170" height="44" class="d-box old"></rect>
+          <rect x="520" y="170" width="170" height="44" class="d-box old"></rect>
+          <rect x="690" y="170" width="170" height="44" class="d-box old"></rect>
+          <rect x="860" y="170" width="170" height="44" class="d-box old"></rect>
+          <text x="265" y="196" class="d-strong" text-anchor="middle">0</text>
+          <text x="435" y="196" class="d-strong" text-anchor="middle">DC</text>
+          <text x="605" y="196" class="d-strong" text-anchor="middle">DC</text>
+          <text x="775" y="196" class="d-strong" text-anchor="middle">DC</text>
+          <text x="945" y="196" class="d-strong" text-anchor="middle">DC</text>
+
+          <text x="20" y="252" class="d-label">respValid</text>
+          <rect x="180" y="230" width="170" height="44" class="d-box"></rect>
+          <rect x="350" y="230" width="170" height="44" class="d-box"></rect>
+          <rect x="520" y="230" width="170" height="44" class="d-box"></rect>
+          <rect x="690" y="230" width="170" height="44" class="d-box ok"></rect>
+          <rect x="860" y="230" width="170" height="44" class="d-box"></rect>
+          <text x="265" y="256" class="d-strong" text-anchor="middle">0</text>
+          <text x="435" y="256" class="d-strong" text-anchor="middle">0</text>
+          <text x="605" y="256" class="d-strong" text-anchor="middle">0</text>
+          <text x="775" y="256" class="d-strong" text-anchor="middle">1</text>
+          <text x="945" y="256" class="d-strong" text-anchor="middle">0</text>
+
+          <text x="20" y="312" class="d-label">rdata</text>
+          <rect x="180" y="290" width="170" height="44" class="d-box old"></rect>
+          <rect x="350" y="290" width="170" height="44" class="d-box old"></rect>
+          <rect x="520" y="290" width="170" height="44" class="d-box old"></rect>
+          <rect x="690" y="290" width="170" height="44" class="d-box ok"></rect>
+          <rect x="860" y="290" width="170" height="44" class="d-box old"></rect>
+          <text x="265" y="316" class="d-strong" text-anchor="middle">DC</text>
+          <text x="435" y="316" class="d-strong" text-anchor="middle">DC</text>
+          <text x="605" y="316" class="d-strong" text-anchor="middle">DC</text>
+          <text x="775" y="316" class="d-strong" text-anchor="middle">0x12345678</text>
+          <text x="945" y="316" class="d-strong" text-anchor="middle">DC</text>
+
+          <text x="180" y="370" class="d-small">DC = don't care. The response can arrive any number of cycles after the request.</text>
+        </svg>
+      </div>
+      <figcaption>请求只持续一拍；响应可以晚很多拍。读操作的数据和 respValid 同拍有效；写操作只看 respValid，rdata 无关。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>操作</th><th>请求拍</th><th>响应拍</th><th>谁有效</th></tr></thead>
+        <tbody>
+          <tr><td>read</td><td><code>reqValid=1</code>，<code>addr</code>，<code>wen=0</code></td><td><code>respValid=1</code></td><td><code>rdata</code> 与 <code>respValid</code> 同拍</td></tr>
+          <tr><td>write</td><td><code>reqValid=1</code>，<code>addr</code>，<code>wen=1</code>，<code>wdata/wmask</code></td><td><code>respValid=1</code></td><td><code>rdata</code> 无关，<code>respValid</code> 表示写完</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="fsm">
+    <p class="kicker">03 / 状态机</p>
+    <h2>三态：IDLE、FETCH、DWAIT</h2>
+    <p class="section-intro">取指和取数各有一段等待，但它们可以共用一套状态机：IDLE 发取指请求，FETCH 等取指响应并执行，若遇到 load/store 就在同一拍发数据请求，然后进 DWAIT 等数据响应。</p>
+
+    <figure class="figure">
+      <div class="scroll">
+        <svg viewBox="0 0 1120 430" role="img" aria-label="三态 FSM：IDLE 发取指请求，FETCH 等响应并执行，DWAIT 等数据响应">
+          <rect x="50" y="130" width="250" height="180" rx="16" class="d-box am"></rect>
+          <text x="72" y="166" class="d-title">IDLE</text>
+          <text x="72" y="200" class="d-label">ifu_reqValid = 1</text>
+          <text x="72" y="226" class="d-label">ifu_addr = pc</text>
+          <text x="72" y="252" class="d-label">inst = NOP</text>
+          <text x="72" y="278" class="d-label">no commit</text>
+
+          <rect x="430" y="130" width="250" height="180" rx="16" class="d-box ok"></rect>
+          <text x="452" y="166" class="d-title">FETCH</text>
+          <text x="452" y="200" class="d-label">wait ifu_respValid</text>
+          <text x="452" y="226" class="d-label">inst = ifu_rdata</text>
+          <text x="452" y="252" class="d-label">exec_valid = 1</text>
+          <text x="452" y="278" class="d-label">mem op -> lsu_reqValid</text>
+
+          <rect x="810" y="130" width="250" height="180" rx="16" class="d-box sim"></rect>
+          <text x="832" y="166" class="d-title">DWAIT</text>
+          <text x="832" y="200" class="d-label">wait lsu_respValid</text>
+          <text x="832" y="226" class="d-label">inst = ir</text>
+          <text x="832" y="252" class="d-label">commit_valid = 1</text>
+          <text x="832" y="278" class="d-label">RF write / pc update</text>
+
+          <line x1="300" y1="220" x2="430" y2="220" class="d-arrow" marker-end="url(#arrow-teal)"></line>
+          <text x="365" y="205" class="d-small" text-anchor="middle">every clock</text>
+
+          <line x1="680" y1="220" x2="810" y2="220" class="d-arrow-blue" marker-end="url(#arrow-blue)"></line>
+          <text x="745" y="205" class="d-small" text-anchor="middle">respValid &amp; mem_op</text>
+
+          <path d="M935,310 L935,380 L175,380 L175,310" class="d-arrow-warm" marker-end="url(#arrow-warm)"></path>
+          <text x="555" y="398" class="d-small" text-anchor="middle">lsu_respValid</text>
+
+          <path d="M555,310 L555,340 L175,340 L175,310" class="d-arrow-gray" marker-end="url(#arrow-gray)"></path>
+          <text x="365" y="330" class="d-small" text-anchor="middle">respValid &amp; (non-mem | trap)</text>
+
+          <text x="50" y="420" class="d-small">reset -> IDLE. DWAIT is only entered for load/store.</text>
+        </svg>
+      </div>
+      <figcaption>FETCH 拍同时做三件事：收指令、执行、若需要访存就发数据请求。DWAIT 拍只等数据响应，然后退休。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>state</th><th>ifu_reqValid</th><th>lsu_reqValid</th><th>inst</th><th>exec_valid</th><th>commit_valid</th><th>下一态</th></tr></thead>
+        <tbody>
+          <tr><td>IDLE</td><td>1</td><td>0</td><td>NOP</td><td>0</td><td>0</td><td>FETCH</td></tr>
+          <tr><td>FETCH（无响应）</td><td>0</td><td>0</td><td>NOP</td><td>0</td><td>0</td><td>FETCH</td></tr>
+          <tr><td>FETCH（非访存/trap）</td><td>0</td><td>0</td><td>ifu_rdata</td><td>1</td><td>1</td><td>IDLE</td></tr>
+          <tr><td>FETCH（load/store）</td><td>0</td><td>1</td><td>ifu_rdata</td><td>1</td><td>0</td><td>DWAIT</td></tr>
+          <tr><td>DWAIT（无响应）</td><td>0</td><td>0</td><td>ir</td><td>0</td><td>0</td><td>DWAIT</td></tr>
+          <tr><td>DWAIT（有响应）</td><td>0</td><td>0</td><td>ir</td><td>0</td><td>1</td><td>IDLE</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <p class="tag">exec_valid</p>
+        <h3>“这一拍在动手做”</h3>
+        <p>只在 FETCH 且取指响应有效时为 1。trap/halt 判定、jalr 跳转、LSU 地址/写数据都用它。load/store 在这一拍发数据请求。</p>
+      </div>
+      <div class="card">
+        <p class="tag warm">commit_valid</p>
+        <h3>“这一拍算数”</h3>
+        <p>非访存在 FETCH 退休；load/store 在 DWAIT 等到响应后退休。RF 写、<code>dbg_exec</code> 都跟它走。</p>
+      </div>
+    </div>
+
+    <div class="note">
+      <strong>延迟公式。</strong> 取指延迟为 N 拍时，非访存指令用 <code>N+1</code> 拍；数据延迟为 M 拍时，load/store 用 <code>M+2</code> 拍。delay 1 时就是非访存 2 拍、load/store 3 拍。<code>store</code> 现在也要等 <code>respValid</code>，因为它要确认写完成。
+    </div>
+  </section>
+
+  <section class="section" id="code">
+    <p class="kicker">04 / 代码</p>
+    <h2>带注释的 RTL</h2>
+    <p class="section-intro">下面的代码与仓库实现一致，但按你的要求加了注释。仓库里的 RTL 仍然保持无注释；这一页的代码块是讲解版。</p>
+
+    <h3>4.1 IFU.v</h3>
+    <pre><code>`timescale 1ns/1ns
+
+module IFU (
+    input  wire        clk,
+    input  wire        rst,               // 同步复位，高有效
+    input  wire        jump_en,           // jalr 且目标合法时有效
+    input  wire [31:0] jump_target,       // jalr 目标地址
+    input  wire        stop_now,          // trap 或 ebreak，冻结 PC
+    input  wire [31:0] ifu_rdata,         // 取指响应数据
+    input  wire        ifu_respValid,     // 取指响应有效
+    input  wire        lsu_re,            // 当前指令是 load
+    input  wire        lsu_we,            // 当前指令是 store
+    input  wire        lsu_respValid,     // 数据响应有效
+    output wire        ifu_reqValid,      // 取指请求有效，只在 IDLE 拉高一拍
+    output wire [31:0] ifu_addr,          // 取指地址
+    output wire        lsu_reqValid,      // 数据请求有效，只在 FETCH 拉高一拍
+    output wire [31:0] pc,                // 当前取指/执行地址
+    output wire [31:0] pc_plus4,          // jalr 的链接地址
+    output wire [31:0] inst,              // 送 IDU 的指令
+    output wire        exec_valid,        // 本拍在 FETCH 且取指响应有效
+    output wire        commit_valid       // 本拍可以退休
+);
+
+    localparam [1:0] S_IDLE  = 2&#x27;b00;     // 发取指请求
+    localparam [1:0] S_FETCH = 2&#x27;b01;     // 等取指响应，执行指令
+    localparam [1:0] S_DWAIT = 2&#x27;b10;     // 等数据响应，然后退休
+
+    wire [1:0]  state;
+    reg  [1:0]  state_next;
+    reg  [31:0] ir;                       // 访存指令的指令寄存器
+    reg         stopped;                  // trap/ebreak 后禁止再取指
+
+    // 取指响应命中：只有 FETCH 拍且 respValid 为 1 才算
+    wire fetch_hit    = (state == S_FETCH) &amp; ifu_respValid;
+    // 当前指令是否需要访问数据存储器
+    wire mem_op       = lsu_re | lsu_we;
+    // 有访存且没有异常，才发数据请求并进入 DWAIT
+    wire mem_go       = fetch_hit &amp; mem_op &amp; ~stop_now;
+    // 非访存指令（或异常指令）在 FETCH 拍直接退休
+    wire fetch_commit = fetch_hit &amp; ~mem_go;
+    // 访存指令在 DWAIT 拍等到响应后退休
+    wire data_commit  = (state == S_DWAIT) &amp; lsu_respValid;
+
+    assign ifu_reqValid = (state == S_IDLE) &amp; ~stopped;  // 取指请求只拉高一拍
+    assign ifu_addr     = pc;                            // 取指地址就是 PC
+    assign exec_valid   = fetch_hit;                     // 本拍在执行
+    assign lsu_reqValid = mem_go;                        // 数据请求只拉高一拍
+    assign commit_valid = fetch_commit | data_commit;    // 本拍退休
+
+    // FETCH 拍：响应有效时把 ifu_rdata 送 IDU；DWAIT 拍：送保存的 ir
+    assign inst = (state == S_FETCH) ? (ifu_respValid ? ifu_rdata : 32&#x27;h0000_0013)
+                : (state == S_DWAIT) ? ir
+                : 32&#x27;h0000_0013;
+
+    // 三态状态机的下一状态
+    always @(*) begin
+        case (state)
+            S_IDLE:  state_next = stopped ? S_IDLE : S_FETCH;                       // 有请求就等响应
+            S_FETCH: state_next = fetch_hit ? (mem_go ? S_DWAIT : S_IDLE) : S_FETCH; // 等到响应后决定去哪
+            S_DWAIT: state_next = lsu_respValid ? S_IDLE : S_DWAIT;                 // 等到数据响应
+            default: state_next = S_IDLE;
+        endcase
+    end
+
+    // 访存指令的指令寄存器：FETCH 命中时锁存，DWAIT 拍继续使用
+    always @(posedge clk) begin
+        if (rst)
+            ir &lt;= 32&#x27;b0;
+        else if (fetch_hit)
+            ir &lt;= ifu_rdata;
+    end
+
+    // trap/ebreak 之后不再取指，避免停机后重复发请求
+    always @(posedge clk) begin
+        if (rst)
+            stopped &lt;= 1&#x27;b0;
+        else if (fetch_commit &amp;&amp; stop_now)
+            stopped &lt;= 1&#x27;b1;
+    end
+
+    // 状态寄存器
+    Reg #(.WIDTH(2), .RESET_VAL(S_IDLE)) u_state (
+        .din(state_next),
+        .dout(state),
+        .wen(1&#x27;b1),
+        .rst(rst),
+        .clk(clk)
+    );
+
+    wire [31:0] next_pc;
+    wire unused_cout;
+
+    // 下一 PC：跳转走 jump_target，否则走 pc+4
+    mux #(.WIDTH(32), .NR_IN(2)) u_target_sel (
+        .din({jump_target, pc_plus4}),
+        .sel(jump_en),
+        .dout(next_pc)
+    );
+
+    // 只在退休拍更新 PC；异常/停机时 stop_now 冻结它
+    wire pc_commit = fetch_commit | data_commit;
+    wire pc_en     = pc_commit &amp; ~stop_now;
+
+    Reg #(.WIDTH(32), .RESET_VAL(32&#x27;h8000_0000)) u_PC (
+        .din(next_pc),
+        .dout(pc),
+        .wen(pc_en),
+        .rst(rst),
+        .clk(clk)
+    );
+
+    // 顺序执行的下一地址
+    adder #(.WIDTH(32)) u_pc_plus4 (
+        .a(pc),
+        .b(32&#x27;d4),
+        .sum(pc_plus4),
+        .cin(1&#x27;b0),
+        .cout(unused_cout)
+    );
+
+endmodule
+</code></pre>
+
+    <h3>4.2 top：端口</h3>
+    <pre><code>    // ---- 综合用存储器接口 ----
+    input  wire [31:0]  inst_rdata,      // 取指读回的对齐字
+    input  wire         inst_respValid,  // 取指响应有效
+    input  wire [31:0]  data_rdata,      // 数据读回的对齐字
+    input  wire         data_respValid,  // 数据响应有效
+    output wire         ifu_reqValid,    // 取指请求有效
+    output wire [31:0]  mem_addr,        // 数据访存地址
+    output wire [31:0]  mem_wdata,       // 写数据（已移位）
+    output wire [3:0]   mem_be,          // 字节写使能
+    output wire         mem_re,          // 数据读意图
+    output wire         mem_we,          // 数据写请求
+    output wire         mem_reqValid,    // 数据请求有效
+</code></pre>
+
+    <h3>4.3 top：IFU 例化</h3>
+    <pre><code>    IFU u_ifu (
+        .clk(clk),
+        .rst(rst),
+        .jump_en(jump_en),              // 跳转请求
+        .jump_target(jump_target),      // 跳转目标
+        .stop_now(stop_now),            // 停机时冻结 PC
+        .ifu_rdata(ifu_rdata),          // 取指数据
+        .ifu_respValid(ifu_respValid),  // 取指响应有效
+        .lsu_re(lsu_mem_re),            // 告诉 IFU 当前是不是 load
+        .lsu_we(lsu_mem_we),            // 告诉 IFU 当前是不是 store
+        .lsu_respValid(lsu_respValid),  // 数据响应有效
+        .ifu_reqValid(ifu_reqValid),    // 取指请求
+        .ifu_addr(ifu_addr),            // 取指地址
+        .lsu_reqValid(lsu_reqValid),    // 数据请求
+        .pc(pc),
+        .pc_plus4(pc_plus4),
+        .inst(inst),
+        .exec_valid(exec_valid),
+        .commit_valid(commit_valid)
+    );
+
+    assign mem_reqValid = lsu_reqValid; // 数据通道的 reqValid
+</code></pre>
+
+    <h3>4.4 top：控制汇总</h3>
+    <pre><code>    // trap/halt 只在 FETCH 拍判定，避免在 DWAIT 重复触发
+    assign trap     = exec_valid &amp; (illegal | (jump &amp; jump_misalign) | lsu_error);
+    assign halt     = exec_valid &amp; ebreak;
+    assign stop_now = trap | halt;
+
+    // 只有合法且对齐的 jalr 才真正跳转
+    assign jump_en  = exec_valid &amp; jump &amp; ~illegal &amp; ~jump_misalign;
+
+    // 寄存器写只在退休拍发生：非访存在 FETCH，访存在 DWAIT
+    assign rf_wen   = rf_we &amp; ~trap &amp; commit_valid;
+</code></pre>
+
+    <h3>4.5 top：综合分支</h3>
+    <pre><code>`ifdef SYNTHESIS
+    assign ifu_rdata     = inst_rdata;      // 外部同步指令存储器
+    assign ifu_respValid = inst_respValid;  // 外部指令响应有效
+    assign lsu_rdata     = data_rdata;      // 外部同步数据存储器
+    assign lsu_respValid = data_respValid;  // 外部数据响应有效
+`endif
+</code></pre>
+
+    <h3>4.6 top：存储器模型</h3>
+    <p>取指和数据各有一个通道；固定延迟或 LFSR 随机延迟都在这里。响应只拉高一拍。</p>
+    <pre><code>`ifndef SYNTHESIS
+    // 仿真用存储器模型：固定延迟，或由 LFSR 决定 1..8 拍
+    localparam USE_RANDOM_DELAY = 0;      // 0: 固定延迟；1: 随机延迟
+    localparam [4:0] FIXED_DELAY = 5&#x27;d1;  // 可改成 5、10、20
+
+    // 8 位 LFSR，每个时钟沿推进一次
+    reg [7:0] lfsr;
+    wire [7:0] lfsr_next = {lfsr[6:0], lfsr[7] ^ lfsr[5] ^ lfsr[4] ^ lfsr[3]};
+    always @(posedge clk) begin
+        if (rst)
+            lfsr &lt;= 8&#x27;hA5;                // 非零种子
+        else
+            lfsr &lt;= lfsr_next;
+    end
+
+    // 取指通道延迟：低 3 位加 1，得到 1..8 拍
+    wire [4:0] imem_delay_sel = USE_RANDOM_DELAY ? ({2&#x27;b0, lfsr[2:0]} + 5&#x27;d1) : FIXED_DELAY;
+    // 数据通道延迟：再取 3 位，和取指解耦
+    wire [4:0] dmem_delay_sel = USE_RANDOM_DELAY ? ({2&#x27;b0, lfsr[5:3]} + 5&#x27;d1) : FIXED_DELAY;
+
+    // ---- 取指存储器 ----
+    reg [31:0] imem_rdata;
+    reg        imem_resp;
+    reg [4:0]  imem_delay;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            imem_rdata &lt;= 32&#x27;b0;
+            imem_resp  &lt;= 1&#x27;b0;
+            imem_delay &lt;= 5&#x27;d0;
+        end else begin
+            imem_resp &lt;= 1&#x27;b0;                       // 默认只拉高一拍
+            if (ifu_reqValid) begin                  // 收到真正的取指请求
+                imem_rdata &lt;= pmem_read(ifu_addr);
+                if (imem_delay_sel == 5&#x27;d1) begin
+                    imem_resp  &lt;= 1&#x27;b1;              // 1 拍延迟：下一拍响应有效
+                    imem_delay &lt;= 5&#x27;d0;
+                end else begin
+                    imem_resp  &lt;= 1&#x27;b0;
+                    imem_delay &lt;= imem_delay_sel - 5&#x27;d1;
+                end
+            end else if (imem_delay != 5&#x27;d0) begin
+                imem_delay &lt;= imem_delay - 5&#x27;d1;
+                if (imem_delay == 5&#x27;d1)
+                    imem_resp &lt;= 1&#x27;b1;               // 倒计时结束，下一拍响应
+            end
+        end
+    end
+
+    assign ifu_rdata     = imem_rdata;
+    assign ifu_respValid = imem_resp;
+
+    // ---- 数据存储器 ----
+    reg [31:0] dmem_rdata;
+    reg        dmem_resp;
+    reg [4:0]  dmem_delay;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            dmem_rdata &lt;= 32&#x27;b0;
+            dmem_resp  &lt;= 1&#x27;b0;
+            dmem_delay &lt;= 5&#x27;d0;
+        end else begin
+            dmem_resp &lt;= 1&#x27;b0;
+            if (lsu_reqValid) begin
+                if (lsu_mem_we)                       // store：在请求沿写入
+                    pmem_write(exu_mem_addr, lsu_mem_wdata, {4&#x27;b0000, lsu_mem_be});
+                else                                  // load：在请求沿读出并锁存
+                    dmem_rdata &lt;= pmem_read(exu_mem_addr);
+                if (dmem_delay_sel == 5&#x27;d1) begin
+                    dmem_resp  &lt;= 1&#x27;b1;
+                    dmem_delay &lt;= 5&#x27;d0;
+                end else begin
+                    dmem_resp  &lt;= 1&#x27;b0;
+                    dmem_delay &lt;= dmem_delay_sel - 5&#x27;d1;
+                end
+            end else if (dmem_delay != 5&#x27;d0) begin
+                dmem_delay &lt;= dmem_delay - 5&#x27;d1;
+                if (dmem_delay == 5&#x27;d1)
+                    dmem_resp &lt;= 1&#x27;b1;
+            end
+        end
+    end
+
+    assign lsu_rdata     = dmem_rdata;
+    assign lsu_respValid = dmem_resp;
+`endif
+</code></pre>
+
+    <h3>4.7 top：调试输出</h3>
+    <pre><code>    // 一条指令只退休一次：非访存在 FETCH，访存在 DWAIT
+    assign dbg_exec = commit_valid;
+
+    // 停机/异常标志只在退休拍更新
+    Reg #(.WIDTH(1)) u_dbg_halt (
+        .din(halt),
+        .dout(dbg_halt),
+        .wen(commit_valid),
+        .rst(rst),
+        .clk(clk)
+    );
+
+    Reg #(.WIDTH(1)) u_dbg_trap (
+        .din(trap),
+        .dout(dbg_trap),
+        .wen(commit_valid),
+        .rst(rst),
+        .clk(clk)
+    );
+
+`ifndef SYNTHESIS
+    always @(posedge clk) begin
+        if (!rst &amp;&amp; commit_valid &amp;&amp; halt)
+            npc_ebreak_halt();                   // ebreak 在退休拍通知测试台
+    end
+`endif
+</code></pre>
+  </section>
+
+  <section class="section" id="random">
+    <p class="kicker">05 / 随机延迟</p>
+    <h2>把存储器变慢，看看状态机是否还站得住</h2>
+    <p class="section-intro">先把 <code>FIXED_DELAY</code> 依次改成 1、5、10、20，确认程序仍然能跑完；再把 <code>USE_RANDOM_DELAY</code> 设成 1，让 8 位 LFSR 每次给出 1..8 拍延迟。取指和数据用不同的 3 位，避免两个通道完全同步。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>模式</th><th>cycles</th><th>instret</th><th>IPC</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td>固定 1 拍</td><td>79686</td><td>30467</td><td>0.382</td><td>HIT GOOD TRAP / DIFFTEST PASS</td></tr>
+          <tr><td>固定 5 拍</td><td>276562</td><td>30467</td><td>0.110</td><td>HIT GOOD TRAP</td></tr>
+          <tr><td>固定 10 拍</td><td>522657</td><td>30467</td><td>0.058</td><td>HIT GOOD TRAP</td></tr>
+          <tr><td>固定 20 拍</td><td>1014847</td><td>30467</td><td>0.030</td><td>HIT GOOD TRAP</td></tr>
+          <tr><td>LFSR 1..8 拍</td><td>238411</td><td>30467</td><td>0.128</td><td>HIT GOOD TRAP / DIFFTEST PASS</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>一个真实的 off-by-one。</strong> 第一版把响应放在请求后的第 N+1 拍，而不是第 N 拍，结果 delay=1 时非访存也要 3 拍，hello IPC 从 0.382 掉到 0.236。修法是在请求沿如果 <code>delay_sel == 1</code> 就直接把 <code>resp</code> 拉高；否则才启动倒计时。握手协议里“第几拍算第 1 拍”必须定义清楚。
+    </div>
+
+    <p class="section-intro">讲义还建议在 IFU/LSU 内部加 LFSR 来延迟 valid 信号。当前实现覆盖了存储器侧的随机延迟，这是最容易出错的一侧；CPU 侧的随机延迟可以作为下一步扩展：在发请求前加一个倒计时，倒计时结束才把 <code>reqValid</code> 拉高一拍。</p>
+  </section>
+
+  <section class="section" id="tb">
+    <p class="kicker">06 / 测试台</p>
+    <h2>DiffTest 仍然只认 commit_valid</h2>
+    <p class="section-intro">测试台不需要改结构：它在 <code>clk=0</code> 的 <code>eval()</code> 之后锁存 <code>dbg_exec</code>，沿后继续用同一个值。现在 <code>dbg_exec = commit_valid</code>，非访存在 FETCH 退休，load/store 在 DWAIT 退休。</p>
+
+    <div class="pre">
+const bool commit_now = top.dbg_exec;
+    </div>
+
+    <p class="section-intro">沿前用 <code>commit_now</code> 让 EMU 执行一次，沿后用同一个值做 PC 和 GPR 比对。随机延迟下，DUT 的周期数会变，但指令的提交顺序和数量不变，所以 DiffTest 仍然 PASS。</p>
+
+    <div class="note">
+      <strong>为什么不是 exec_valid？</strong> load/store 在 FETCH 拍 <code>exec_valid = 1</code>，但数据还没回来，RF 还没写。这时让 EMU 走一步，沿后就会看到目标寄存器不一致。
+    </div>
+  </section>
+
+  <section class="section" id="run">
+    <p class="kicker">07 / 运行与结果</p>
+    <h2>命令</h2>
+    <p class="section-intro">默认配置是固定 1 拍延迟。改延迟只需要动 <code>minirv_top.v</code> 里的两个 localparam，<code>make sim</code> 和 <code>make difftest</code> 会自动重建。</p>
+
+    <pre><code># 1. 语法检查
+make lint
+
+# 2. 默认固定 1 拍延迟
+make sim IMG=../../AM/am-kernels/kernels/hello/build/hello-minirv-npc.bin
+make difftest IMG=../../AM/am-kernels/kernels/hello/build/hello-minirv-npc.bin
+
+# 3. 改延迟：编辑 vsrc/top/minirv_top.v 里的两个 localparam
+#    localparam [4:0] FIXED_DELAY = 5&#x27;d5;   // 1 / 5 / 10 / 20
+#    localparam USE_RANDOM_DELAY = 1;       // 1 表示 LFSR 随机延迟
+
+# 4. archbench 全量
+cd ../../archbench/scripts
+nproc=16 bash run.sh ARCH=minirv-npc mainargs=train NPC_RUN=sim STEPS=5000000000</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>检查</th><th>命令</th><th>预期</th></tr></thead>
+        <tbody>
+          <tr><td>语法</td><td><code>make lint</code></td><td>无 warning</td></tr>
+          <tr><td>hello</td><td><code>make sim IMG=...hello...</code></td><td>HIT GOOD TRAP，IPC 随延迟变化</td></tr>
+          <tr><td>对拍</td><td><code>make difftest IMG=...hello...</code></td><td>DIFFTEST PASS</td></tr>
+          <tr><td>随机延迟</td><td>把 <code>USE_RANDOM_DELAY</code> 改成 1</td><td>仍然 HIT GOOD TRAP / PASS</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="perf">
+    <p class="kicker">08 / 性能</p>
+    <h2>握手不是免费的</h2>
+    <p class="section-intro">固定 1 拍握手版本比无握手的固定 1 拍版本更慢，原因是 store 也要等 <code>respValid</code> 确认写完成，另外协议本身多了一拍请求/响应分隔。随机延迟则把性能压得更低，但它验证的是正确性，不是性能上限。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>版本</th><th>hello IPC</th><th>100.blockchain Marks</th></tr></thead>
+        <tbody>
+          <tr><td>无握手，固定 1 拍</td><td>0.422</td><td>506</td></tr>
+          <tr><td>req/resp，固定 1 拍</td><td>0.382</td><td>455</td></tr>
+          <tr><td>req/resp，LFSR 1..8 拍</td><td>0.128</td><td>151</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="section-intro">小程序的签名也很清楚：<code>t-lw</code> 是 7 条指令 16 拍（load 和 store 各多等一拍），<code>t-bytes</code> 是 12 条指令 29 拍（4 条 sb + 1 条 lw）。</p>
+
+    <p class="section-intro">全量 archbench 命令见第 07 节的运行命令。固定 1 拍适合跑全量；随机延迟建议只跑几项，确认 PASS 即可，因为墙钟会明显变长。</p>
+  </section>
+
+  <section class="section" id="pitfalls">
+    <p class="kicker">09 / 常见坑</p>
+    <h2>症状、原因、第一处检查</h2>
+    <p class="section-intro">握手协议里最贵的错误通常不是逻辑写错，而是“第几拍算响应”的边界定义错。下面每条都对应一个具体信号。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>症状</th><th>最可能的原因</th><th>先查什么</th></tr></thead>
+        <tbody>
+          <tr><td>delay=1 时 IPC 明显低于预期</td><td>resp 比请求晚了一拍</td><td>请求沿 <code>delay_sel==1</code> 是否直接拉高 resp</td></tr>
+          <tr><td>仿真卡住，永远等不到响应</td><td>reqValid 没有拉高，或 resp 被清掉</td><td><code>ifu_reqValid</code> / <code>lsu_reqValid</code> 是否有一拍为 1</td></tr>
+          <tr><td>存储器收到多次请求</td><td>reqValid 在多拍保持高</td><td>reqValid 是否只在 IDLE/FETCH 各自一拍为 1</td></tr>
+          <tr><td>load 写回的是旧值</td><td>DWAIT 拍没有用最新 <code>lsu_rdata</code>，或提前在 FETCH 写回</td><td><code>commit_valid</code> 是否只在 DWAIT 为 1</td></tr>
+          <tr><td>store 写两次</td><td><code>lsu_reqValid</code> 在 DWAIT 仍为 1</td><td>DWAIT 拍 <code>lsu_reqValid</code> 是否为 0</td></tr>
+          <tr><td>指令丢失 / 跳到下一条</td><td>DWAIT 拍 <code>inst</code> 没有保持 <code>ir</code></td><td><code>inst</code> 在 DWAIT 是否等于 <code>ir</code></td></tr>
+          <tr><td>DiffTest 在 load/store 多走一步</td><td><code>dbg_exec</code> 接了 <code>exec_valid</code></td><td><code>dbg_exec</code> 是否等于 <code>commit_valid</code></td></tr>
+          <tr><td>非对齐访存仍发请求</td><td><code>mem_go</code> 没用 <code>~stop_now</code> 门控</td><td><code>mem_go = fetch_hit &amp; mem_op &amp; ~stop_now</code></td></tr>
+          <tr><td>随机延迟偶尔挂死</td><td>LFSR 产生 0 拍延迟</td><td>delay 选择是否加 1，范围 1..8</td></tr>
+          <tr><td>停机后还在发请求</td><td>没有 <code>stopped</code> 标志</td><td>IDLE 的 <code>ifu_reqValid</code> 是否被 <code>~stopped</code> 门控</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <p class="tag">波形上先看四根线</p>
+      <h3>一次 load 的最小检查</h3>
+      <ul>
+        <li><code>state</code>：IDLE → FETCH → DWAIT → IDLE。</li>
+        <li><code>lsu_reqValid</code>：只在 FETCH 拍为 1。</li>
+        <li><code>lsu_respValid</code>：在 DWAIT 的某一拍为 1，可以晚很多拍。</li>
+        <li><code>commit_valid</code>：与 <code>lsu_respValid</code> 同拍为 1。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>对应文件：<code>npc/minirv/vsrc/middle/IFU.v</code>、<code>npc/minirv/vsrc/top/minirv_top.v</code>、<code>npc/minirv/csrc/npc_sim.cpp</code>、<code>npc/minirv/csrc/npc_difftest.cpp</code>。</p>
+    <p>方案基于 E7 讲义「更普遍的存储器」「支持有效信号的 SimpleBus 协议」「测试 SimpleBus 的实现」，并结合当前 minirv 的三态 IFU 实现。</p>
+  </footer>
+</main>
+</body>
+</html>
